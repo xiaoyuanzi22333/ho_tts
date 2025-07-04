@@ -14,4 +14,5 @@ build/
 *.egg-info/
 .venv
 gen*wav
+out*wav
 vocab.json
