@@ -78,7 +78,7 @@ if __name__ == "__main__":
         hostname = socket.gethostname()
         # ip = socket.gethostbyname(hostname)
         ip = "localhost"
-        api_url = f"http://{ip}:9999/stream_inference"
+        api_url = f"http://{ip}:8109/stream_inference"
         # Query parameters
         params = {
             # "text": "仲試咗啲新鮮嘅街頭小食，感覺真係好開心!",

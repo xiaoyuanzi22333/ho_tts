@@ -16,3 +16,4 @@ build/
 gen*wav
 out*wav
 vocab.json
+*.out
