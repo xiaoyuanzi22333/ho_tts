@@ -67,25 +67,20 @@ def fetch_tts_stream(url, params, output_path, chunk_size=51200, nchannels=1, sa
         print(f"Audio saved successfully to {output_path}")
 
 
-
-
-
-
-
 if __name__ == "__main__":
     while True:
         # API endpoint
-        hostname = socket.gethostname()
+        # hostname = socket.gethostname()
         # ip = socket.gethostbyname(hostname)
         ip = "localhost"
         api_url = f"http://{ip}:8109/stream_inference"
         # Query parameters
         params = {
-            # "text": "仲試咗啲新鮮嘅街頭小食，感覺真係好開心!",
-            "text": "We know technology is advancing quickly, but AI is moving even faster",
-            # "text": "喺呢個陽光明媚嘅周末，我哋一家人去咗維多利亞公園散步，仲試咗啲新鮮嘅街頭小食，感覺真係好開心!",
-            "lang": "en",
-            "user_name": "Donald_Trump_cut6",
+            "text": "你好坏哦，总是盯着人家看",
+            # "text": "We know technology is advancing quickly, but AI is moving even faster",
+            "lang": "zh",
+            "user_name": "linzhiling"
+            # "user_name": "chatgpt_man"
             # "sample_steps": 8,
         }
 
