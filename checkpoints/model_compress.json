@@ -1,0 +1,10 @@
+{
+    "10-30": {
+        "gpt": "8a053a417d36a767b2ab63217aa5cbfdbed2e04c8a3edcfaab88b5091333f94d.gz",
+        "gpt_yue": "0e8c630e903ea81dc187b16363452636f18c0c3660ef590798783b75a2b3ca9e.gz",
+        "gpt_tuned_yue": "b708abf7394e20b3684e2c4b2f626c088ddfee5e73b4d94c93fd920fe540fa8a.gz",
+        "dvae": "9f6a58a0d839bbd683d5a2f810ba9374b555c2d15c8f07f8686c0a05e4f1b420.gz",
+        "bigvgan_generator": "e8b9fd2d6d328b2fec7541d372290794842e6bb8b16e5c25c52560626e05c15c.gz",
+        "bigvgan_discriminator": "4d7e28cf8c80932596ac3e9fe24f37f1893a82f2d287a735af9bb2b6180924e4.gz"
+    }
+}

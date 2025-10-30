@@ -8,6 +8,6 @@ accelerate launch --config_file trainer/single_accelerate_config.yaml trainer/tu
     --cfg_path "checkpoints/config.yaml" \
     --dvae_path "checkpoints/dvae.pth" \
     --gpt_checkpoint "checkpoints/gpt.pth" \
-    --save_checkpoint "checkpoints_special_1023" \
-    --log_dir "logs_special_indextts_1023" \
+    --save_checkpoint "outputs/checkpoints_special_1027" \
+    --log_dir "outputs/logs_special_indextts_1027" \
     --enable_logging

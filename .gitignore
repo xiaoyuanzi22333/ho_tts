@@ -8,6 +8,7 @@ checkpoints/*.pth
 checkpoints/*.vocab
 checkpoints/*.model
 checkpoints/.cache
+checkpoints/*.gz
 outputs/
 build/
 *.py[cod]
@@ -24,4 +25,3 @@ concurrent*
 *.pt
 special_sound*
 audio_codes*
-nohup.out

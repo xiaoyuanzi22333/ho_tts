@@ -70,9 +70,6 @@ def fetch_tts_stream(url, params, output_path, chunk_size=51200, nchannels=1, sa
 
 
 
-
-
-
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
