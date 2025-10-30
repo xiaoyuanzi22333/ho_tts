@@ -90,9 +90,6 @@ class StreamGenerationMixin(GenerationMixin):
         negative_prompt_attention_mask: Optional[torch.Tensor] = None,
         **kwargs,
     ) -> Union[GenerateOutput, torch.LongTensor]:
-
-        
-        print("using generate stream in StreamGenerationMixin")
         if synced_gpus is None:
             if is_deepspeed_zero3_enabled() and dist.get_world_size() > 1:
                 synced_gpus = True
@@ -568,7 +565,6 @@ class StreamGenerationMixin(GenerationMixin):
         streamer: Optional["BaseStreamer"] = None,
         **model_kwargs,
     ):
-        print("USING SELF WRITEN SAMPLE FUNC")
         # init values
         logits_processor = logits_processor if logits_processor is not None else LogitsProcessorList()
         stopping_criteria = stopping_criteria if stopping_criteria is not None else StoppingCriteriaList()
@@ -631,12 +627,13 @@ class StreamGenerationMixin(GenerationMixin):
             model_inputs = self.prepare_inputs_for_generation(input_ids, **model_kwargs)
 
             # forward pass to get next token
-            outputs = self(
-                **model_inputs,
-                return_dict=True,
-                output_attentions=output_attentions,
-                output_hidden_states=output_hidden_states,
-            )
+            with torch.autocast(device_type=input_ids.device.type, dtype=torch.float16):
+                outputs = self(
+                    **model_inputs,
+                    return_dict=True,
+                    output_attentions=output_attentions,
+                    output_hidden_states=output_hidden_states,
+                )
 
             if synced_gpus and this_peer_finished:
                 continue  # don't waste resources running the code we don't need
@@ -1131,13 +1128,22 @@ class UnifiedVoice(nn.Module):
                 text_input_tokens[b, actual_end:] = self.stop_text_token
         return text_input_tokens
 
-    def get_logits(self, speech_conditioning_inputs, first_inputs, first_head, second_inputs=None, second_head=None, get_attns=False, return_latent=False):
+    def get_logits(self, speech_conditioning_inputs, first_inputs, first_head, 
+                   second_inputs=None, second_head=None, get_attns=False, return_latent=False, 
+                   attn_mask_cond=None, attn_mask_text=None, attn_mask_mel=None):
         if second_inputs is not None:
             emb = torch.cat([speech_conditioning_inputs, first_inputs, second_inputs], dim=1)
         else:
             emb = torch.cat([speech_conditioning_inputs, first_inputs], dim=1)
 
-        gpt_out = self.gpt(inputs_embeds=emb, return_dict=True, output_attentions=get_attns)
+        attn_mask = None
+        if attn_mask_text is not None:
+            attn_mask = torch.cat([attn_mask_text, attn_mask_mel], dim=1)
+            if speech_conditioning_inputs is not None:
+                attn_mask_cond = torch.ones(speech_conditioning_inputs.shape[0], speech_conditioning_inputs.shape[1], dtype=torch.bool, device=emb.device)
+                attn_mask = torch.cat([attn_mask_cond, attn_mask], dim=1)
+        
+        gpt_out = self.gpt(inputs_embeds=emb, return_dict=True, attention_mask=attn_mask, output_attentions=get_attns)
         if get_attns:
             return gpt_out.attentions
 
@@ -1166,6 +1172,9 @@ class UnifiedVoice(nn.Module):
             speech_conditioning_input = self.conditioning_encoder(speech_conditioning_input)  # (b, d, s)
             conds = self.perceiver_encoder(speech_conditioning_input.transpose(1, 2))  # (b, 32, d)
         elif self.condition_type == "conformer_perceiver":
+            # import ipdb; ipdb.set_trace()
+            # speech_conditioning_input = speech_conditioning_input.unsqueeze(0)
+            # cond_mel_lengths = cond_mel_lengths.unsqueeze(0).unsqueeze(0).unsqueeze(0)
             speech_conditioning_input, mask = self.conditioning_encoder(speech_conditioning_input.transpose(1, 2),
                                                                         cond_mel_lengths)  # (b, s, d), (b, 1, s)
             if self.condition_type == "conformer_perceiver":
@@ -1191,6 +1200,146 @@ class UnifiedVoice(nn.Module):
         return conds
 
     def forward(self, speech_conditioning_latent, text_inputs, text_lengths, mel_codes, wav_lengths,
+                cond_mel_lengths=None, types=None, text_first=True, raw_mels=None, return_attentions=False,
+                return_latent=False, clip_inputs=False):
+        """
+        Forward pass that uses both text and voice in either text conditioning mode or voice conditioning mode
+        (actuated by `text_first`).
+
+        speech_conditioning_input: MEL float tensor, (b,1024)
+        text_inputs: long tensor, (b,t)
+        text_lengths: long tensor, (b,)
+        mel_inputs:  long tensor, (b,m)
+        wav_lengths: long tensor, (b,)
+        raw_mels: MEL float tensor (b,80,s)
+
+        If return_attentions is specified, only logits are returned.
+        If return_latent is specified, loss & logits are not computed or returned. Only the predicted latents are returned.
+        If clip_inputs is True, the inputs will be clipped to the smallest input size across each input modality.
+        """
+        speech_conditioning_latent = self.get_conditioning(speech_conditioning_latent, cond_mel_lengths)
+        # Types are expressed by expanding the text embedding space.
+        if types is not None:
+            text_inputs = text_inputs * (1 + types).unsqueeze(-1)
+
+        if clip_inputs:
+            # This model will receive micro-batches with a ton of padding for both the text and MELs. Ameliorate this by
+            # chopping the inputs by the maximum actual length.
+            max_text_len = text_lengths.max()
+            text_inputs = text_inputs[:, :max_text_len]
+            max_mel_len = wav_lengths.max() // self.mel_length_compression
+            mel_codes = mel_codes[:, :max_mel_len]
+            if raw_mels is not None:
+                raw_mels = raw_mels[:, :, :max_mel_len * 4]
+
+        # Set padding areas within MEL (currently it is coded with the MEL code for <zero>).
+        # mel_codes_lengths = torch.div(wav_lengths, self.mel_length_compression, rounding_mode='trunc')
+        mel_codes_lengths = torch.ceil(wav_lengths / self.mel_length_compression).long() + 1
+        mel_codes = self.set_mel_padding(mel_codes, mel_codes_lengths)
+        text_inputs = self.set_text_padding(text_inputs, text_lengths)
+        text_inputs = F.pad(text_inputs, (0, 1), value=self.stop_text_token)
+        mel_codes = F.pad(mel_codes, (0, 1), value=self.stop_mel_token)
+        
+        conds = speech_conditioning_latent
+        text_inputs, text_targets = self.build_aligned_inputs_and_targets(text_inputs, self.start_text_token, self.stop_text_token)
+        text_emb = self.text_embedding(text_inputs) + self.text_pos_embedding(text_inputs)
+        mel_codes, mel_targets = self.build_aligned_inputs_and_targets(mel_codes, self.start_mel_token, self.stop_mel_token)
+        if raw_mels is not None:
+            mel_inp = F.pad(raw_mels, (0, 8))
+        else:
+            mel_inp = mel_codes
+        mel_emb = self.mel_embedding(mel_inp)
+        mel_emb = mel_emb + self.mel_pos_embedding(mel_codes)
+        
+        
+        # Set attn_mask
+        attn_mask_cond = None
+        attn_mask_text = None
+        attn_mask_mel = None
+        if not return_latent:
+            attn_mask_cond = torch.ones(
+                conds.shape[0],
+                conds.shape[1],
+                dtype=torch.bool,
+                device=text_inputs.device,
+            )
+            attn_mask_text = torch.ones(
+                text_inputs.shape[0],
+                text_inputs.shape[1],
+                dtype=torch.bool,
+                device=text_inputs.device,
+            )
+            attn_mask_mel = torch.ones(
+                mel_codes.shape[0],
+                mel_codes.shape[1],
+                dtype=torch.bool,
+                device=mel_codes.device,
+            )
+
+            for idx, l in enumerate(text_lengths):
+                try:
+                    attn_mask_text[idx, l + 2 :] = 0.0
+                except:
+                    import ipdb; ipdb.set_trace()
+
+            for idx, l in enumerate(mel_codes_lengths):
+                try:
+                    attn_mask_mel[idx, l + 2 :] = 0.0
+                except:
+                    import ipdb; ipdb.set_trace()
+
+        
+        if text_first:
+            # print(f"conds: {conds.shape}, text_emb: {text_emb.shape}, mel_emb: {mel_emb.shape}")
+            text_logits, mel_logits = self.get_logits(conds, 
+                                                    text_emb, 
+                                                    self.text_head, 
+                                                    mel_emb, 
+                                                    self.mel_head, 
+                                                    get_attns=return_attentions, 
+                                                    return_latent=return_latent,
+                                                    attn_mask_cond=attn_mask_cond,
+                                                    attn_mask_text=attn_mask_text,
+                                                    attn_mask_mel=attn_mask_mel,)
+            if return_latent:
+                return mel_logits[:, :-2]  # Despite the name, these are not logits. Strip off the two tokens added by this forward pass.
+        else:
+            mel_logits, text_logits = self.get_logits(conds, 
+                                                    mel_emb, 
+                                                    self.mel_head, 
+                                                    text_emb, 
+                                                    self.text_head, 
+                                                    get_attns=return_attentions, 
+                                                    return_latent=return_latent,
+                                                    attn_mask_cond=attn_mask_cond,
+                                                    attn_mask_text=attn_mask_text,
+                                                    attn_mask_mel=attn_mask_mel,)
+            if return_latent:
+                return text_logits[:, :-2]  # Despite the name, these are not logits. Strip off the two tokens added by this forward pass.
+
+        if return_attentions:
+            return mel_logits
+        
+        for idx, l in enumerate(text_lengths):
+            text_targets[idx, l + 2 :] = -1
+
+        for idx, l in enumerate(mel_codes_lengths):
+            mel_targets[idx, l + 2 :] = -1
+            
+        
+        text_mask = (text_targets != -1).float()
+        mel_mask = (mel_targets != -1).float()
+
+        loss_text = F.cross_entropy(text_logits, text_targets.long(), ignore_index=-1, reduction='none')
+        loss_mel = F.cross_entropy(mel_logits, mel_targets.long(), ignore_index=-1, reduction='none')
+        
+        loss_text = (loss_text * text_mask).sum(dim=1) / text_mask.sum(dim=1).clamp(min=1)
+        loss_mel = (loss_mel * mel_mask).sum(dim=1) / mel_mask.sum(dim=1).clamp(min=1)
+        
+        return loss_text, loss_mel, mel_logits
+    
+    
+    def forward_one(self, speech_conditioning_latent, text_inputs, text_lengths, mel_codes, wav_lengths,
                 cond_mel_lengths=None, types=None, text_first=True, raw_mels=None, return_attentions=False,
                 return_latent=False, clip_inputs=False):
         """
@@ -1260,6 +1409,10 @@ class UnifiedVoice(nn.Module):
         loss_mel = F.cross_entropy(mel_logits, mel_targets.long())
         return loss_text.mean(), loss_mel.mean(), mel_logits
 
+        
+    
+    
+    
     def prepare_gpt_inputs(
         self,
         conditional_latents: torch.Tensor,
@@ -1341,6 +1494,8 @@ class UnifiedVoice(nn.Module):
             speech_conditioning_mel = speech_conditioning_mel.unsqueeze(0)
         if cond_mel_lengths is None:
             cond_mel_lengths = torch.tensor([speech_conditioning_mel.shape[-1]], device=speech_conditioning_mel.device)
+        
+            
         conds_latent = self.get_conditioning(speech_conditioning_mel, cond_mel_lengths)
         input_ids, inputs_embeds, attention_mask = self.prepare_gpt_inputs(conds_latent, text_inputs)
         self.inference_model.store_mel_emb(inputs_embeds)
@@ -1379,6 +1534,8 @@ class UnifiedVoice(nn.Module):
                                             num_return_sequences=num_return_sequences,
                                             **hf_generate_kwargs)
         print("using one time generation method")
+        # import ipdb
+        # ipdb.set_trace()
         output = self.inference_model.generate(inputs, 
                                             bos_token_id=self.start_mel_token, pad_token_id=self.stop_mel_token,
                                             eos_token_id=self.stop_mel_token, attention_mask=attention_mask,

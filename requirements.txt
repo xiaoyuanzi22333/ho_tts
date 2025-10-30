@@ -20,6 +20,11 @@ sentencepiece
 librosa
 gradio
 tqdm
+cn2an
+ToJyutping
+pypinyin
+pandas
+pysrt
 
 WeTextProcessing; platform_machine != "Darwin"
 wetext; platform_system == "Darwin"

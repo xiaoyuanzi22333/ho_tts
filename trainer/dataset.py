@@ -1,10 +1,632 @@
+from concurrent.futures import ThreadPoolExecutor
+import json
+import sys
+import os
+
+from indextts.gpt.model import UnifiedVoice
+
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+# print(sys.path)
+
+import time
+import pandas as pd
+import numpy as np
 import torch
+import torch.utils.data.dataset
 import torchaudio
 import librosa
 import torch.nn as nn
 from indextts.utils.feature_extractors import MelSpectrogramFeatures
+from indextts.utils.front import TextNormalizer, TextTokenizer
+
+import ToJyutping
+import re
+from cantonese import g2p, text_normalize
+import pysrt
+from tqdm import tqdm
+from yue_vocab import yue_symbols
+
+
+cfg_path = "checkpoints/config.yaml"
+dvae_path = "checkpoints/dvae.pth"
+
+punctuation = ["!", "?", "…", ",", ".", ","]  # @是SP停顿
+punctuation.append("-")
+
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+
+
+def merge_paths(path1, path2):
+    """合并路径，处理重叠部分"""
+    p1_parts = path1.split('/')
+    p2_parts = path2.split('/')
+    
+    max_overlap = 0
+    overlap_index = -1
+    for i in range(len(p1_parts), 0, -1):
+        p1_suffix = p1_parts[-i:]
+        p2_prefix = p2_parts[:i]
+        if p1_suffix == p2_prefix:
+            max_overlap = i
+            overlap_index = len(p1_parts) - i
+            break
+    
+    merged = p1_parts[:overlap_index] + p2_parts
+    return '/'.join(merged)
+
+
+def custom_text_codes_generation(text: str, tokenizer: TextTokenizer):
+    """Generate text codes from a given text."""
+    # tts = IndexTTS(cfg_path="checkpoints/config.yaml", model_dir="checkpoints", is_fp16=True, use_cuda_kernel=True)
+    text_tokens_list = tokenizer.tokenize(text)
+    text_tokens = tokenizer.convert_tokens_to_ids(text_tokens_list)
+    # print("text_tokens: ", text_tokens)
+    return text_tokens
+
+
+def process_prompt_audio(audio_prompt: str, use_crop=True, start_time=None, end_time=None):
+    audio, sr = torchaudio.load(audio_prompt)
+    
+    if start_time is not None and end_time is not None:
+        audio = audio[:, int(start_time*sr):int(end_time*sr)]
+    
+    audio = torch.mean(audio, dim=0, keepdim=True)
+    if audio.shape[0] > 1:
+        audio = audio[0].unsqueeze(0)
+    audio = torchaudio.transforms.Resample(sr, 24000)(audio)
+    
+    if use_crop:
+        if audio.shape[-1] > 24000*5 and np.random.random() < 0.9:   # 90% of the time, randomly crop a portion of the audio
+            min_length = audio.shape[-1] // 5
+            max_length = int(audio.shape[-1] * 3 / 5)
+            random_length = np.random.randint(min_length, max_length + 1)
+            
+            max_start = audio.shape[-1] - random_length
+            random_start = np.random.randint(0, max_start + 1)
+            
+            audio_prompt = audio[:, random_start:random_start+random_length]
+        else:
+            audio_prompt = audio
+    else:
+        audio_prompt = audio
+        
+    cond_mel = MelSpectrogramFeatures()(audio_prompt).to(device)
+    raw_mel = MelSpectrogramFeatures()(audio).to(device)
+
+    return audio, raw_mel, cond_mel
+
+
+def process_file(wav_file, root_path):
+    """处理单个 MP3 文件及其对应的 JSON 文件"""
+    # print("wav file: ", wav_file)
+    # print("root path: ", root_path)
+    try:
+        basename = os.path.basename(wav_file)
+        meta_file = wav_file
+        if basename.endswith(".mp3"):
+            meta_file = meta_file[:-5] + ".json"
+        else:
+            wav_file = wav_file[:-5] + ".mp3"
+        with open(meta_file, "r") as f:
+            meta_data = json.load(f)
+        # wav_file = "/home/jovyan/work/huangbaixiang/coqui-ai-TTS/output_audio_tester.wav"
+        speaker_name = meta_data["speaker"]
+        # speaker_name = "DTP"
+        text = meta_data["text"]
+        # text = "We know technology is advancing quickly, but AI is moving even faster"
+        duration = meta_data["duration"]
+        # duration = 6
+        # exceed the maximum of BPE
+        if len(text) >= 250:
+            return None
+        if duration >= 12:
+            return None
+        # print("wav_file: ", wav_file)
+        return {
+            "audio_file": wav_file,
+            "text": text,
+        }
+    except Exception as e:
+        print(f"Error processing {wav_file}: {e}")
+        return None
+
+
+def emilia_en_filter_formatter(root_path="/home/jovyan/work/huangbaixiang/Emilia_dataset/output0_good_sample.csv", meta_file=None, num_threads=8, **kwargs):
+    start_time = time.perf_counter()
+    df = pd.read_csv(root_path)
+    pwd_list = df["FileName"].tolist()
+
+    base_dir = "/home/jovyan/work/huangbaixiang/Emilia_dataset"
+
+    items = []
+    with ThreadPoolExecutor(max_workers=num_threads) as executor:
+        futures = [
+            executor.submit(
+                process_file, (base_dir + json_file[1:]), root_path
+            ) 
+            for json_file in pwd_list
+        ]
+         # 收集结果
+        for future in futures:
+            result = future.result()
+            if result is not None:
+                items.append(result)
+    
+    total_time = time.perf_counter() - start_time
+    print(f"Processed {len(items)} valid items in {total_time:.2f} seconds")
+    return items
+
+
+class Emilia_indextts_dataset(torch.utils.data.Dataset):
+    
+    def __init__(self, root_path):
+        self.items = emilia_en_filter_formatter(root_path)
+        
+        
+    def __getitem__(self, index):
+        item = self.items[index]
+        audio_file = item["audio_file"]
+        text = item["text"]
+        
+        wav, raw_mel, conditioning = process_prompt_audio(audio_file)
+        text_tokens = custom_text_codes_generation(text)
+        
+        result = {
+            "text": text_tokens,
+            "wav": wav,
+            # "audio": audio_tokens,
+            "raw_mel": raw_mel.squeeze(0),
+            "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+            "conditioning": conditioning.squeeze(0),
+            "cond_lens": torch.tensor([conditioning.shape[-1]], dtype=torch.long),
+            "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+            "wav_lengths": torch.tensor([wav.shape[-1]], dtype=torch.long),
+            "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+            "audio_file": audio_file,
+        }
+        
+        return result
+        
+        
+    
+    
+    def __len__(self):
+        return len(self.items)
+    
+    
+    
+
+class zoeng_indextts_dataset(torch.utils.data.Dataset):
+    
+    def __init__(self, root_path="/home/jovyan/work/huangbaixiang/zoengjyutgaai/raw_data"):
+        self.normalizer = TextNormalizer()
+        self.normalizer.load()
+        self.tokenizer = TextTokenizer("checkpoints/bpe_seperate.model", self.normalizer)
+        root_srt = os.path.join(root_path, "srt")
+        root_wav = os.path.join(root_path, "wav")
+        
+        self.text_list = []
+        self.wav_list = []
+        for sub_wav in os.listdir(root_wav):
+            sub_wav_path = os.path.join(root_wav, sub_wav)
+            sub_srt_path = os.path.join(root_srt, sub_wav)
+
+            for wav_folder in tqdm(os.listdir(sub_wav_path)):
+                srt_file_path = os.path.join(sub_srt_path, wav_folder+".srt")
+                subs = pysrt.open(srt_file_path, encoding='utf-8')
+                wav_folder_path = os.path.join(sub_wav_path, wav_folder)
+                for wav_file in os.listdir(wav_folder_path):
+                    wav_ab_path = os.path.join(wav_folder_path, wav_file)
+                    id = int(wav_file[-7:-4])
+                    text = subs[id-1].text
+                    
+                    self.text_list.append(text)
+                    self.wav_list.append(wav_ab_path)
+
+        
+    def __getitem__(self, index, enable_cross_match=True):
+        audio_file = self.wav_list[index]
+        text = self.text_list[index]
+        
+        wav, raw_mel, conditioning = process_prompt_audio(audio_file)
+        if enable_cross_match:
+            random_index = np.random.randint(0, len(self.wav_list))
+            _, _, conditioning = process_prompt_audio(self.wav_list[random_index])
+            
+        norm_text = text_normalize(text)
+        phones, w2p = g2p(norm_text)
+        text_tokens = self.tokenizer.convert_tokens_to_ids(phones)
+        
+        result = {
+            "text": text_tokens,
+            "wav": wav,
+            # "audio": audio_tokens,
+            "raw_mel": raw_mel.squeeze(0),
+            "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+            "conditioning": conditioning.squeeze(0),
+            "cond_lens": torch.tensor([conditioning.shape[-1]], dtype=torch.long),
+            "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+            "wav_lengths": torch.tensor([wav.shape[-1]], dtype=torch.long),
+            "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+        }
+        
+        return result
+        
+        
+    
+    def __len__(self):
+        return len(self.wav_list)
+    
+    
+    
+    
+
+UNAL_zh_root_path = "/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Wenet_tts/WenetSpeech4TTS/Premium/"
+
+class UNAL_zh_dataset(torch.utils.data.Dataset):
+    
+    def __init__(self, root_path=UNAL_zh_root_path):
+        self.normalizer = TextNormalizer()
+        self.normalizer.load()
+        self.tokenizer = TextTokenizer("checkpoints/bpe_seperate.model", self.normalizer)
+        
+        self.text_list = []
+        self.wav_list = []
+        
+        for i in range(1, 10):
+            sub_root_path = os.path.join(root_path, f"WenetSpeech4TTS_Premium_{i}")
+            sub_txt_path = os.path.join(sub_root_path, "txts")
+            sub_wav_path = os.path.join(sub_root_path, "wavs")
+            
+            for wav_file in os.listdir(sub_wav_path):
+                wav_ab_path = os.path.join(sub_wav_path, wav_file)
+                txt_ab_path = os.path.join(sub_txt_path, wav_file[:-4] + ".txt")
+                
+                self.text_list.append(txt_ab_path)
+                self.wav_list.append(wav_ab_path)
+    
+    
+    def __getitem__(self, index):
+        audio_file = self.wav_list[index]
+        text_file = self.text_list[index]
+        
+        wav, raw_mel, conditioning = process_prompt_audio(audio_file)
+        with open(text_file, 'r', encoding='utf-8') as f:
+            lines = f.readlines()
+                
+        if len(lines) >= 1:
+            # 第一行包含文本内容，格式为: 文件名\t文本内容
+            first_line = lines[0].strip()
+            
+            # 按制表符分割，取第二部分作为文本内容
+            parts = first_line.split('\t')
+            if len(parts) >= 2:
+                text = parts[1].strip()
+
+        
+        text_tokens = custom_text_codes_generation(text)
+        
+        result = {
+            "text": text_tokens,
+            "wav": wav,
+            "raw_mel": raw_mel.squeeze(0),
+            "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+            "conditioning": conditioning.squeeze(0),
+            "cond_lens": torch.tensor([conditioning.shape[-1]], dtype=torch.long),
+            "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+            "wav_lengths": torch.tensor([wav.shape[-1]], dtype=torch.long),
+            "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+        }
+        
+        return result
+    
+    
+    def __len__(self):
+        return len(self.wav_list)
+    
+    
+
+    
+    
+    
+
+class UNAL_yue_dataset(torch.utils.data.Dataset):
+    
+    def __init__(self, 
+        root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Canto_Youtube_dataset_processed",
+        meta_file="Filtered_Results_with_paths.csv"
+    ):
+        self.root_path = root_path
+        self.normalizer = TextNormalizer()
+        self.normalizer.load()
+        self.tokenizer = TextTokenizer("checkpoints/bpe_seperate.model", self.normalizer)
+        meta_file = os.path.join(root_path, meta_file)
+        meata_df = pd.read_csv(meta_file)
+        
+        self.wav_list = meata_df["audio_file_path"].tolist()
+        self.text_list = meata_df["text"].tolist()
+        
+        self.wav_list = [os.path.join(root_path, wav_path) for wav_path in self.wav_list]
+        
+        
+        
+    def __getitem__(self, index):
+        audio_file = self.wav_list[index]
+        text = self.text_list[index]
+        
+        wav, raw_mel, conditioning = process_prompt_audio(audio_file)
+        norm_text = text_normalize(text)
+        phones, w2p = g2p(norm_text)
+        text_tokens = self.tokenizer.convert_tokens_to_ids(phones)
+        
+        result = {
+            "text": text_tokens,
+            "wav": wav,
+            # "audio": audio_tokens,
+            "raw_mel": raw_mel.squeeze(0),
+            "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+            "conditioning": conditioning.squeeze(0),
+            "cond_lens": torch.tensor([conditioning.shape[-1]], dtype=torch.long),
+            "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+            "wav_lengths": torch.tensor([wav.shape[-1]], dtype=torch.long),
+            "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+            "audio_file": audio_file,
+        }
+        
+        return result
+        
+        
+    
+    def __len__(self):
+        return len(self.wav_list)
+    
+    
+    
+    
+class UNAL_yue_dataset_V2(torch.utils.data.Dataset):
+    
+    def __init__(self, 
+        root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Canto_Youtube_dataset_processed",
+        meta_file="Filtered_Results_with_audio_duration_and_split.csv"
+    ):
+        self.root_path = root_path
+        self.normalizer = TextNormalizer()
+        self.normalizer.load()
+        self.tokenizer = TextTokenizer("checkpoints/bpe_seperate.model", self.normalizer)
+        meta_file = os.path.join(root_path, meta_file)
+        meata_df = pd.read_csv(meta_file)
+        
+        meata_df = meata_df.drop_duplicates(subset=["audio_file_path", "text", "start", "end", "duration"])
+        meata_df = meata_df.dropna()
+        
+        self.wav_list = meata_df["audio_file_path"].tolist()
+        self.text_list = meata_df["text"].tolist()
+        self.start_time_list = meata_df["start"].tolist()
+        self.end_time_list = meata_df["end"].tolist()
+        self.duration_list = meata_df["duration"].tolist()
+        
+        self.wav_list = [os.path.join(root_path, wav_path) for wav_path in self.wav_list]
+        
+        
+        
+    def __getitem__(self, index):
+        try:
+            audio_file = self.wav_list[index]
+            text = self.text_list[index]
+            start_time = self.start_time_list[index]
+            end_time = self.end_time_list[index]
+            
+            wav, raw_mel, conditioning = process_prompt_audio(audio_file, start_time=start_time, end_time=end_time, use_crop=True)
+            norm_text = text_normalize(text)
+            phones, w2p = g2p(norm_text)
+            text_tokens = self.tokenizer.convert_tokens_to_ids(phones)
+            
+            result = {
+                "text": text_tokens,
+                "wav": wav,
+                # "audio": audio_tokens,
+                "raw_mel": raw_mel.squeeze(0),
+                "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+                "conditioning": conditioning.squeeze(0),
+                "cond_lens": torch.tensor([conditioning.shape[-1]], dtype=torch.long),
+                "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+                "wav_lengths": torch.tensor([wav.shape[-1]], dtype=torch.long),
+                "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+                "audio_file": audio_file,
+            }
+            return result
+        except Exception as e:
+            print(f"Error processing {self.wav_list[index]}: {e}")
+            return None
+        
+        
+        
+    
+    def __len__(self):
+        return len(self.wav_list)
+    
+    
 
 
 
 
 
+
+
+class UNAL_Special_dataset(torch.utils.data.Dataset):
+    
+    def __init__(
+        self, 
+        root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Special_Data_Pipeline/output/Final_special_data",
+        meta_file="combined_verified_segments_final_cleaned_v2.csv",
+        use_crop=True
+    ):
+        self.use_crop = use_crop
+        self.root_path = root_path
+        self.normalizer = TextNormalizer()
+        self.normalizer.load()
+        self.tokenizer = TextTokenizer("checkpoints/bpe.model", self.normalizer)
+        
+        self.text_list = []
+        self.wav_list = []
+        
+        self.root_csv_path = os.path.join(root_path, meta_file)
+        self.meta_df = pd.read_csv(self.root_csv_path)
+    
+    
+    def __len__(self):
+        return len(self.meta_df)
+
+
+    def __getitem__(self, idx):
+        similarity_score = torch.tensor([self.meta_df.iloc[idx]["pinyin_similarity"]])
+        audio_file = self.meta_df.iloc[idx]["organized_file_path"]
+        text = self.meta_df.iloc[idx]["Final_Merged"]
+        audio_file = merge_paths(self.root_path, audio_file)
+        wav, raw_mel, conditioning = process_prompt_audio(audio_file, use_crop=self.use_crop)
+        text_tokens = custom_text_codes_generation(text, self.tokenizer)
+
+        result = {
+            "text": text_tokens,
+            "wav": wav,
+            "raw_mel": raw_mel.squeeze(0),
+            "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+            "conditioning": conditioning.squeeze(0),
+            "cond_lens": torch.tensor([conditioning.shape[-1]], dtype=torch.long),
+            "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+            "wav_lengths": torch.tensor([wav.shape[-1]], dtype=torch.long),
+            "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+            "audio_file": audio_file,
+            "similarity_score": similarity_score,
+        }
+        
+        return result
+
+
+
+
+def collate_fn(batch):
+    batch = [item for item in batch if item is not None]
+    
+    B = len(batch)        
+    if B == 0:
+        return None
+    batch = {k: [dic[k] for dic in batch] for k in batch[0]}
+    
+    batch["wav_lengths"] = torch.stack(batch["wav_lengths"])
+    batch["text_lengths"] = torch.stack(batch["text_lengths"])
+    batch["raw_mel_lens"] = torch.stack(batch["raw_mel_lens"])
+    batch['cond_lens'] = torch.stack(batch["cond_lens"])
+    if "similarity_score" in batch.keys():
+        batch["similarity_score"] = torch.stack(batch["similarity_score"])
+    else:
+        batch["similarity_score"] = torch.ones(B, 1)
+    
+    max_text_len = batch["text_lengths"].max()
+    max_wav_len = batch["wav_lengths"].max()
+    max_cond_len = batch["cond_lens"].max()
+    max_raw_mel_len = batch["raw_mel_lens"].max()
+    
+    text_padded = torch.IntTensor(B, max_text_len)
+    wav_padded = torch.FloatTensor(B, 1, max_wav_len)
+    cond_padded = torch.FloatTensor(B, 100, max_cond_len)
+    raw_mel_padded = torch.FloatTensor(B, 100, max_raw_mel_len)
+    
+    text_padded = text_padded.zero_()
+    wav_padded = wav_padded.zero_()
+    cond_padded = cond_padded.zero_()
+    raw_mel_padded = raw_mel_padded.zero_()
+    
+    for i in range(B):
+        text = batch["text"][i]
+        text_padded[i, : batch["text_lengths"][i]] = torch.IntTensor(text)
+        wav = batch["wav"][i]
+        wav_padded[i, :, : batch["wav_lengths"][i]] = torch.FloatTensor(wav)
+        cond = batch["conditioning"][i]
+        cond_padded[i, :, : batch["cond_lens"][i]] = torch.FloatTensor(cond.cpu())
+        raw_mel = batch["raw_mel"][i]
+        raw_mel_padded[i, :, : batch["raw_mel_lens"][i]] = torch.FloatTensor(raw_mel.cpu())
+
+    batch["wav"] = wav_padded
+    batch["text"] = text_padded
+    batch['conditioning'] = cond_padded
+    batch['raw_mel'] = raw_mel_padded
+    
+    return batch
+
+
+
+
+if __name__ == "__main__":
+    batch_size = 4
+    dataset = UNAL_Special_dataset(
+        root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Special_Data_Pipeline/output/Final_special_data",
+        meta_file="hbx/audio_length520_with_scores.csv",
+        use_crop=True
+    )
+    
+    data_loader = torch.utils.data.DataLoader(
+        dataset, batch_size=batch_size, collate_fn=collate_fn, shuffle=False,
+    )
+    
+    data = next(iter(data_loader))
+    
+    import ipdb
+    ipdb.set_trace()
+    
+    
+    # dataset = zoeng_indextts_dataset()
+    # # dataset = UNAL_yue_dataset()
+    # print("Dataset length: ", len(dataset))
+
+    
+    # print(dataset[0])
+        
+    # import ipdb
+    # ipdb.set_trace()
+    
+    # data_loader = torch.utils.data.DataLoader(
+    #     dataset, batch_size=4, collate_fn=collate_fn
+    # )
+    
+    # for batch in data_loader:
+    #     print("Batch: ", batch)
+    #     import ipdb
+    #     ipdb.set_trace()
+        
+    # batch['conditioning'] is a list not a tensor
+    # need further process in the model
+    # or padding in the collate_fn
+        
+        
+    # dataset = zoeng_indextts_dataset()
+    # print(len(dataset))
+    # print(dataset[0]['text'])
+    # import ipdb
+    # ipdb.set_trace()
+    
+    # text = "嗰個讀書人見到噉嘅情景，不禁長歎一聲，眼都紅咗佢話："
+    # norm_text = text_normalize(text)
+    # phones, w2p = g2p(norm_text)
+    
+    # print(phones)
+    # print(len(phones))
+    # print(w2p)
+    # print(len(w2p))
+    
+    # text = "YUN1 XUAN4 SHI4 , YI4 ZHONG3 GAN3 JUE2 ?????"
+    # text_tokens = custom_text_codes_generation(text)
+    # print(len(text_tokens))
+    # print(text_tokens)
+    
+    # normalizer = TextNormalizer()
+    # normalizer.load()
+    # tokenizer = TextTokenizer("checkpoints/bpe_new.model", normalizer)
+    # text_tokens = tokenizer.convert_tokens_to_ids(phones)
+    
+    # for i in range(len(phones)):
+    #     print(text_tokens[i])
+    #     print(phones[i])
+    
+    

@@ -41,6 +41,7 @@ def fetch_tts_stream(url, params, output_path, chunk_size=51200, nchannels=1, sa
             if chunk:
                 if len(chunk) == 3 and chunk == "END":
                     print("end chunk")
+                    print(time.time() - start_time)
                     break
                 print(time.time() - start_time)
                 start_time = time.time()
@@ -67,24 +68,40 @@ def fetch_tts_stream(url, params, output_path, chunk_size=51200, nchannels=1, sa
         print(f"Audio saved successfully to {output_path}")
 
 
+
+
+
+
+
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--text", type=str, default="We know technology is advancing quickly, but AI is moving even faster")
+    parser.add_argument("--lang", type=str, default="en")
+    parser.add_argument("--user_name", type=str, default="chatgpt_man")
+    parser.add_argument("--save_num", type=int, default=0)
+    parser.add_argument("--server_port", type=int, default=8888)
+    parser.add_argument("--server_address", type=str, default="localhost")
+    parser.add_argument("--route", type=str, choices=["stream_inference", "stream_inference_yue"], default="stream_inference")
+    args = parser.parse_args()
+    
     while True:
         # API endpoint
-        # hostname = socket.gethostname()
+        hostname = socket.gethostname()
         # ip = socket.gethostbyname(hostname)
-        ip = "localhost"
-        api_url = f"http://{ip}:8109/stream_inference"
+        ip = args.server_address
+        api_url = f"http://{ip}:{args.server_port}/{args.route}"
         # Query parameters
         params = {
-            "text": "你好坏哦，总是盯着人家看",
-            # "text": "We know technology is advancing quickly, but AI is moving even faster",
-            "lang": "zh",
-            "user_name": "linzhiling"
-            # "user_name": "chatgpt_man"
+            # "text": "仲試咗啲新鮮嘅街頭小食，感覺真係好開心!",
+            "text": args.text,
+            # "text": "喺呢個陽光明媚嘅周末，我哋一家人去咗維多利亞公園散步，仲試咗啲新鮮嘅街頭小食，感覺真係好開心!",
+            "lang": args.lang,
+            "user_name": args.user_name,
             # "sample_steps": 8,
         }
 
         # Output file path
-        output_wav = "output_raw_streamed.wav"
+        output_wav = f"output_raw_streamed_{args.save_num}.wav"
         fetch_tts_stream(api_url, params, output_wav)
         break

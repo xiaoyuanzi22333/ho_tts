@@ -24,7 +24,20 @@ import yaml
 
 def load_checkpoint(model: torch.nn.Module, model_pth: str) -> dict:
     checkpoint = torch.load(model_pth, map_location='cpu')
-    checkpoint = checkpoint['model'] if 'model' in checkpoint else checkpoint
+    if 'model' in checkpoint:
+        checkpoint = checkpoint['model'] 
+    elif 'model_state_dict' in checkpoint:
+        # 移除所有 'module.' 前缀（可能嵌套多层）
+        cleaned_state_dict = {}
+        for k, v in checkpoint['model_state_dict'].items():
+            # 移除所有 'module.' 前缀，直到没有更多的前缀
+            cleaned_key = k
+            while cleaned_key.startswith('module.'):
+                cleaned_key = cleaned_key[7:]  # 移除 'module.' (7个字符)
+            cleaned_state_dict[cleaned_key] = v
+        checkpoint['model_state_dict'] = cleaned_state_dict
+        checkpoint = checkpoint['model_state_dict']
+        
     model.load_state_dict(checkpoint, strict=True)
     info_path = re.sub('.pth$', '.yaml', model_pth)
     configs = {}

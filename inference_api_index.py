@@ -1,6 +1,5 @@
 import os
 import sys
-# os.environ['CUDA_LAUNCH_BLOCKING'] = '1'
 import torch
 import scipy.io.wavfile
 import io
@@ -70,23 +69,18 @@ async def generate_tts(request: TTSRequest = Body(...)):
 def generate_wav_stream(generator, sample_rate=24000):
     """Generate a continuous WAV audio stream from the audio generator."""
     # Process each audio chunk
-    try:
-        for audio_chunk in generator:
-            # Convert to numpy float32 array
-            audio_data = audio_chunk.cpu().detach().to(torch.float32).numpy().astype(np.float32)
-            print(f"Chunk: size={len(audio_data)}")
-            
-            # Convert float32 to int16
-            audio_int16 = (audio_data).astype(np.int16)
-            # Yield raw audio data (no additional WAV headers)
-            byte_data = audio_int16.tobytes()
-            base64_string = base64.b64encode(byte_data).decode('utf-8') + '\n'
-            yield base64_string
-        yield "END\n"
-
-    finally:
-        torch.cuda.empty_cache()
-        print("GPU memory cleared after streaming")
+    for audio_chunk in generator:
+        # Convert to numpy float32 array
+        audio_data = audio_chunk.cpu().detach().to(torch.float32).numpy().astype(np.float32)
+        print(f"Chunk: size={len(audio_data)}")
+        
+        # Convert float32 to int16
+        audio_int16 = (audio_data).astype(np.int16)
+        # Yield raw audio data (no additional WAV headers)
+        byte_data = audio_int16.tobytes()
+        base64_string = base64.b64encode(byte_data).decode('utf-8') + '\n'
+        yield base64_string
+    yield "END\n"
 
 
 

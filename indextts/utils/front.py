@@ -99,6 +99,11 @@ class TextNormalizer:
         else:
             from tn.chinese.normalizer import Normalizer as NormalizerZh
             from tn.english.normalizer import Normalizer as NormalizerEn
+            
+            # import logging
+            # logging.getLogger("nemo").setLevel(logging.WARNING)  # NeMo 的顶层命名空间
+            # logging.getLogger("tn.chinese.normalizer").setLevel(logging.WARNING)  # 具体到中文规范化器
+            # logging.getLogger("tn.english.normalizer").setLevel(logging.WARNING)  # 英文规范化器
             # use new cache dir for build tagger rules with disable remove_interjections and remove_erhua
             cache_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tagger_cache")
             if not os.path.exists(cache_dir):

@@ -1,0 +1,13 @@
+accelerate launch --config_file trainer/single_accelerate_config.yaml trainer/tune_script_accelerate.py \
+    --epochs 40 \
+    --batch_size 16 \
+    --grad_accumulation_steps 16 \
+    --save_epochs 3 \
+    --num_workers 1 \
+    --prefetch_factor 1 \
+    --cfg_path "checkpoints/config.yaml" \
+    --dvae_path "checkpoints/dvae.pth" \
+    --gpt_checkpoint "checkpoints/gpt.pth" \
+    --save_checkpoint "checkpoints_special_1023" \
+    --log_dir "logs_special_indextts_1023" \
+    --enable_logging

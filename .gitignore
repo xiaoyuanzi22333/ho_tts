@@ -16,4 +16,12 @@ build/
 gen*wav
 out*wav
 vocab.json
-*.out
+logs*
+*.pth
+*.pt
+*model
+concurrent*
+*.pt
+special_sound*
+audio_codes*
+nohup.out
