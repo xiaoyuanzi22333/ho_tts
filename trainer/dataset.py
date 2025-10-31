@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
+import random
 import sys
 import os
 
@@ -506,6 +507,130 @@ class UNAL_Special_dataset(torch.utils.data.Dataset):
 
 
 
+
+class UNAL_Special_dataset_Compose(torch.utils.data.Dataset):
+    def __init__(self, json_file, seed=91):
+        self.json_file = json_file
+        
+        with open(self.json_file, 'r') as f:
+            self.data = json.load(f)
+            
+        self.base_dir = self.data["base_dir"]
+        self.data = self.data['items']
+        self.seed = seed
+        self.melgenerator = MelSpectrogramFeatures()
+        self.normalizer = TextNormalizer()
+        self.normalizer.load()
+        self.tokenizer = TextTokenizer("checkpoints/bpe.model", self.normalizer)
+        
+    def __len__(self):
+        # TODO: TO BE IMPLEMENTED
+        return 80000
+    
+    def __getitem__(self, index):
+        local_random = random.Random(self.seed + index)
+        
+        speaker_idx = index % len(self.data)
+        special_audio_list = self.data[speaker_idx]["special"]
+        special_audio_list = [os.path.join(self.base_dir, audio_path) for audio_path in special_audio_list]
+        special_text_list = self.data[speaker_idx]["special_whisper"]
+
+        text_idx = local_random.randint(0, len(self.data[speaker_idx]["collector_whisper"]) - 1)
+        custom_audio_list = self.data[speaker_idx]["collector_whisper"][text_idx]['segments']
+        custom_audio_path = os.path.join(self.base_dir, self.data[speaker_idx]["collection"][text_idx])
+        custom_audio_data, custom_audio_sr = torchaudio.load(custom_audio_path)
+        if custom_audio_sr != 24000:
+            custom_audio_data = torchaudio.transforms.Resample(custom_audio_sr, 24000)(custom_audio_data)
+        
+        # 从 special_text_list 选出 2-3 个，保持顺序
+        num_special = local_random.randint(min(2, len(special_text_list) - 1), min(3, len(special_text_list) - 1))
+        if len(special_text_list) >= num_special:
+            start_special = local_random.randint(0, len(special_text_list) - num_special)
+            selected_special = special_text_list[start_special:start_special + num_special]
+        else:
+            selected_special = special_text_list
+        
+        # 从 custom_audio_list 选出 3-4 个，保持顺序
+        if len(custom_audio_list) >= 2:
+            num_custom = local_random.randint(min(2, len(custom_audio_list) - 1), min(3, len(custom_audio_list) - 1))
+            start_custom = local_random.randint(0, len(custom_audio_list) - num_custom)
+            selected_custom = custom_audio_list[start_custom:start_custom + num_custom]
+        else:
+            selected_custom = custom_audio_list
+        
+        # 随机交叉拼接，保持各自内部顺序
+        special_idx = 0
+        custom_idx = 0
+        
+        merged_audio_data = []
+        merged_special_audio_data = []
+        merged_text_data = []
+        
+        # 创建位置标记列表，0表示special，1表示custom
+        positions = [0] * len(selected_special) + [1] * len(selected_custom)
+        local_random.shuffle(positions)
+        
+        # 按照随机位置顺序插入，保持各自内部顺序
+        for pos in positions:
+            if pos == 0:
+                special_audio_path = os.path.join(self.base_dir, self.data[speaker_idx]['special'][special_idx])
+                special_audio_data, special_audio_sr = torchaudio.load(special_audio_path)
+                if special_audio_sr != 24000:
+                    special_audio_data = torchaudio.transforms.Resample(special_audio_sr, 24000)(special_audio_data)
+                merged_audio_data.append(special_audio_data)
+                merged_text_data.append(selected_special[special_idx])
+                merged_special_audio_data.append(special_audio_data)
+                special_idx += 1
+            else:
+                start_time = int(selected_custom[custom_idx]['start'] * 24000)
+                end_time = int(selected_custom[custom_idx]['end'] * 24000)
+                current_custom_audio_data = custom_audio_data[:, start_time:end_time]
+                merged_audio_data.append(current_custom_audio_data)
+                merged_text_data.append(selected_custom[custom_idx]['text'])
+                custom_idx += 1
+        
+        merged_audio_data = torch.cat(merged_audio_data, dim=1)
+        merged_special_audio_data = torch.cat(merged_special_audio_data, dim=1)
+        merged_text_data = '，'.join(merged_text_data)
+        
+        if merged_special_audio_data.shape[-1] > 24000*5 and local_random.random() < 0.9:   # 90% of the time, randomly crop a portion of the audio
+            min_length = merged_special_audio_data.shape[-1] // 5
+            max_length = int(merged_special_audio_data.shape[-1] * 3 / 5)
+            random_length = local_random.randint(min_length, max_length + 1)
+            
+            max_start = merged_special_audio_data.shape[-1] - random_length
+            random_start = local_random.randint(0, max_start + 1)
+            
+            audio_prompt = merged_special_audio_data[:, random_start:random_start+random_length]
+        else:
+            audio_prompt = merged_special_audio_data
+            
+        torchaudio.save("temp_merged_special_audio.wav", audio_prompt, 24000)
+        torchaudio.save("temp_merged_audio.wav", merged_audio_data, 24000)
+        
+        cond_mel = self.melgenerator(audio_prompt).to(device)
+        raw_mel = self.melgenerator(merged_audio_data).to(device)
+        text_tokens = custom_text_codes_generation(merged_text_data, self.tokenizer)
+        
+        return {
+            "text": text_tokens,
+            "wav": merged_audio_data,
+            "raw_mel": raw_mel.squeeze(0),
+            "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+            "conditioning": cond_mel.squeeze(0),
+            "cond_lens": torch.tensor([cond_mel.shape[-1]], dtype=torch.long),
+            "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+            "wav_lengths": torch.tensor([merged_audio_data.shape[-1]], dtype=torch.long),
+            "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+        }
+
+
+
+
+
+
+
+
 def collate_fn(batch):
     batch = [item for item in batch if item is not None]
     
@@ -559,21 +684,36 @@ def collate_fn(batch):
 
 
 if __name__ == "__main__":
-    batch_size = 4
-    dataset = UNAL_Special_dataset(
-        root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Special_Data_Pipeline/output/Final_special_data",
-        meta_file="hbx/audio_length520_with_scores.csv",
-        use_crop=True
+    dataset = UNAL_Special_dataset_Compose(
+        json_file="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/"
+        "Special_Data_Pipeline/output/Final_special_data/high_tone_music_sound/finder_with_transcripts.json"
     )
+    print("Dataset length: ", len(dataset))
+    x = dataset[0]
+    import ipdb;ipdb.set_trace()
+
+
+
+
+
+
+
+# if __name__ == "__main__":
+#     batch_size = 4
+#     dataset = UNAL_Special_dataset(
+#         root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Special_Data_Pipeline/output/Final_special_data",
+#         meta_file="hbx/audio_length520_with_scores.csv",
+#         use_crop=True
+#     )
     
-    data_loader = torch.utils.data.DataLoader(
-        dataset, batch_size=batch_size, collate_fn=collate_fn, shuffle=False,
-    )
+#     data_loader = torch.utils.data.DataLoader(
+#         dataset, batch_size=batch_size, collate_fn=collate_fn, shuffle=False,
+#     )
     
-    data = next(iter(data_loader))
+#     data = next(iter(data_loader))
     
-    import ipdb
-    ipdb.set_trace()
+#     import ipdb
+#     ipdb.set_trace()
     
     
     # dataset = zoeng_indextts_dataset()

@@ -28,7 +28,7 @@ import re
 # from cantonese import g2p, text_normalize
 from tqdm import tqdm
 
-from dataset import Emilia_indextts_dataset, UNAL_Special_dataset, UNAL_yue_dataset, zoeng_indextts_dataset, collate_fn
+from dataset import Emilia_indextts_dataset, UNAL_Special_dataset, UNAL_Special_dataset_Compose, UNAL_yue_dataset, zoeng_indextts_dataset, collate_fn
 
 
 
@@ -181,10 +181,9 @@ if __name__ == "__main__":
     scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=10, gamma=0.2)
     
     # dataset = zoeng_indextts_dataset()
-    dataset = UNAL_Special_dataset(
-        root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Special_Data_Pipeline/output/Final_special_data",
-        meta_file="hbx/audio_length520_with_scores.csv",
-        use_crop=True
+    dataset = UNAL_Special_dataset_Compose(
+        json_file="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/"
+        "Special_Data_Pipeline/output/Final_special_data/high_tone_music_sound/finder_with_transcripts.json"
     )
     print("Dataset length: ", len(dataset))
     
