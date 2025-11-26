@@ -34,6 +34,10 @@ def load_checkpoint(model: torch.nn.Module, model_pth: str) -> dict:
             cleaned_key = k
             while cleaned_key.startswith('module.'):
                 cleaned_key = cleaned_key[7:]  # 移除 'module.' (7个字符)
+            if cleaned_key.startswith("inference_model."):
+                continue
+            if cleaned_key.startswith("gpt.wte.weight"):
+                continue
             cleaned_state_dict[cleaned_key] = v
         checkpoint['model_state_dict'] = cleaned_state_dict
         checkpoint = checkpoint['model_state_dict']

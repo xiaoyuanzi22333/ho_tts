@@ -4,7 +4,8 @@ import random
 import sys
 import os
 
-from indextts.gpt.model import UnifiedVoice
+from torch.utils.data import Subset
+
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 # print(sys.path)
@@ -26,7 +27,8 @@ from cantonese import g2p, text_normalize
 import pysrt
 from tqdm import tqdm
 from yue_vocab import yue_symbols
-
+from japanese_processor import g2p as g2p_ja
+from japanese_processor import ja_symbols
 
 cfg_path = "checkpoints/config.yaml"
 dvae_path = "checkpoints/dvae.pth"
@@ -195,8 +197,6 @@ class Emilia_indextts_dataset(torch.utils.data.Dataset):
     def __len__(self):
         return len(self.items)
     
-    
-    
 
 class zoeng_indextts_dataset(torch.utils.data.Dataset):
     
@@ -259,12 +259,8 @@ class zoeng_indextts_dataset(torch.utils.data.Dataset):
     def __len__(self):
         return len(self.wav_list)
     
-    
-    
-    
 
 UNAL_zh_root_path = "/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Wenet_tts/WenetSpeech4TTS/Premium/"
-
 class UNAL_zh_dataset(torch.utils.data.Dataset):
     
     def __init__(self, root_path=UNAL_zh_root_path):
@@ -328,10 +324,6 @@ class UNAL_zh_dataset(torch.utils.data.Dataset):
     
     
 
-    
-    
-    
-
 class UNAL_yue_dataset(torch.utils.data.Dataset):
     
     def __init__(self, 
@@ -381,7 +373,6 @@ class UNAL_yue_dataset(torch.utils.data.Dataset):
     
     def __len__(self):
         return len(self.wav_list)
-    
     
     
     
@@ -447,12 +438,6 @@ class UNAL_yue_dataset_V2(torch.utils.data.Dataset):
     def __len__(self):
         return len(self.wav_list)
     
-    
-
-
-
-
-
 
 
 class UNAL_Special_dataset(torch.utils.data.Dataset):
@@ -506,11 +491,10 @@ class UNAL_Special_dataset(torch.utils.data.Dataset):
 
 
 
-
-
 class UNAL_Special_dataset_Compose(torch.utils.data.Dataset):
-    def __init__(self, json_file, seed=91):
+    def __init__(self, json_file, seed=91, usage="train"):
         self.json_file = json_file
+        self.usage = usage
         
         with open(self.json_file, 'r') as f:
             self.data = json.load(f)
@@ -525,10 +509,17 @@ class UNAL_Special_dataset_Compose(torch.utils.data.Dataset):
         
     def __len__(self):
         # TODO: TO BE IMPLEMENTED
-        return 80000
+        if self.usage == "train":
+            return 8000
+        else:
+            return 20
     
     def __getitem__(self, index):
-        local_random = random.Random(self.seed + index)
+        if self.usage == "train":
+            local_random = random.Random(self.seed + index)
+        else:
+            local_random = random.Random(self.seed + 91*index)
+        
         
         speaker_idx = index % len(self.data)
         special_audio_list = self.data[speaker_idx]["special"]
@@ -614,6 +605,8 @@ class UNAL_Special_dataset_Compose(torch.utils.data.Dataset):
         
         return {
             "text": text_tokens,
+            "raw_text": merged_text_data,
+            "raw_prompt_audio": audio_prompt,
             "wav": merged_audio_data,
             "raw_mel": raw_mel.squeeze(0),
             "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
@@ -625,6 +618,143 @@ class UNAL_Special_dataset_Compose(torch.utils.data.Dataset):
         }
 
 
+
+
+
+
+class UNAL_JP_dataset(torch.utils.data.Dataset):
+    def __init__(self, 
+        root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Japanese_Datasets/Tidy_v4", 
+        meta_file="combined_metadata_cleaned_with_speaker_20251117_with_similarity_filtered.csv",
+        use_crop=True
+    ):
+        self.root_path = root_path
+        self.normalizer = TextNormalizer()
+        self.normalizer.load()
+        self.tokenizer = TextTokenizer("checkpoints/bpe_ja.model", self.normalizer)
+        self.melgenerator = MelSpectrogramFeatures()
+        self.use_crop = use_crop
+        
+        meta_file = os.path.join(root_path, meta_file)
+        self.meta_df = pd.read_csv(meta_file)
+        self.meta_df = self.meta_df.dropna()
+        self.meta_df = self.meta_df[self.meta_df["audio_length"] < 15]
+        
+        self.seed = 91
+
+
+    def __len__(self):
+        return len(self.meta_df)
+    
+    
+    def __getitem__(self, index):
+        local_random = random.Random(self.seed + index)
+        try:
+            text = self.meta_df.iloc[index]["transcript"]
+            wav_path = os.path.join(self.root_path, self.meta_df.iloc[index]["new_path"])
+            audio_data, audio_sr = torchaudio.load(wav_path)
+            if audio_sr != 24000:
+                audio_data = torchaudio.transforms.Resample(audio_sr, 24000)(audio_data)
+            audio_data = torch.mean(audio_data, dim=0, keepdim=True)
+            if audio_data.shape[0] > 1:
+                audio_data = audio_data[0].unsqueeze(0)
+            duration = self.meta_df.iloc[index]["audio_length"]
+            speaker = self.meta_df.iloc[index]["Speaker"]
+            
+            same_speaker_df = self.meta_df[self.meta_df["Speaker"] == speaker]
+            same_speaker_length = len(same_speaker_df)
+            
+            if same_speaker_length > 10:
+                complete_text_list = [text]
+                complete_audio_list = [audio_data]
+                # 10s 以内拼接一条数据
+                additional_duration_1 = 0
+                if duration < 10:
+                    random_int_1 = local_random.randint(0, same_speaker_length - 1)
+                    additional_text_1 = same_speaker_df.iloc[random_int_1]["transcript"]
+                    additional_duration_1 = same_speaker_df.iloc[random_int_1]["audio_length"]
+                    additional_audio_path_1 = os.path.join(self.root_path, same_speaker_df.iloc[random_int_1]["new_path"])
+                    additional_audio_data_1, additional_audio_sr = torchaudio.load(additional_audio_path_1)
+                    if additional_audio_sr != 24000:
+                        additional_audio_data_1 = torchaudio.transforms.Resample(additional_audio_sr, 24000)(additional_audio_data_1)
+                    additional_audio_data_1 = torch.mean(additional_audio_data_1, dim=0, keepdim=True)
+                    if additional_audio_data_1.shape[0] > 1:
+                        additional_audio_data_1 = additional_audio_data_1[0].unsqueeze(0)
+                    complete_text_list.append(additional_text_1)
+                    complete_audio_list.append(additional_audio_data_1)
+                # 5s 以内拼接两条数据(额外拼接一条数据)
+                if duration < 5 and (duration + additional_duration_1) < 10:
+                    random_int_2 = local_random.randint(0, same_speaker_length - 1)
+                    additional_text_2 = same_speaker_df.iloc[random_int_2]["transcript"]
+                    additional_audio_path_2 = os.path.join(self.root_path, same_speaker_df.iloc[random_int_2]["new_path"])
+                    additional_audio_data_2, additional_audio_sr = torchaudio.load(additional_audio_path_2)
+                    additional_audio_data_2 = torchaudio.transforms.Resample(additional_audio_sr, 24000)(additional_audio_data_2) if additional_audio_sr != 24000 else additional_audio_data_2
+                    additional_audio_data_2 = torch.mean(additional_audio_data_2, dim=0, keepdim=True)
+                    additional_audio_data_2 = additional_audio_data_2[0].unsqueeze(0) if additional_audio_data_2.shape[0] > 1 else additional_audio_data_2
+                    complete_text_list.append(additional_text_2)
+                    complete_audio_list.append(additional_audio_data_2)
+                
+                # 拼接所有数据并且转成需要的格式
+                merged_audio_data = torch.cat(complete_audio_list, dim=1)
+                wav = merged_audio_data
+                merged_text_data = '。'.join(complete_text_list)
+                raw_mel = self.melgenerator(merged_audio_data).to(device)
+                phones = g2p_ja(merged_text_data)
+                phones = ["JP"+phone for phone in phones if phone in ja_symbols]
+                text_tokens = self.tokenizer.convert_tokens_to_ids(phones)
+                    
+                # 加载额外prompt
+                random_int_prompt = local_random.randint(0, same_speaker_length - 1)
+                prompt_text = same_speaker_df.iloc[random_int_prompt]["transcript"]
+                prompt_audio_path = os.path.join(self.root_path, same_speaker_df.iloc[random_int_prompt]["new_path"])
+                prompt_audio_data, prompt_audio_sr = torchaudio.load(prompt_audio_path)
+                if prompt_audio_sr != 24000:
+                    prompt_audio_data = torchaudio.transforms.Resample(prompt_audio_sr, 24000)(prompt_audio_data)
+                prompt_audio_data = torch.mean(prompt_audio_data, dim=0, keepdim=True)
+                if prompt_audio_data.shape[0] > 1:
+                    prompt_audio_data = prompt_audio_data[0].unsqueeze(0)
+                conditioning = self.melgenerator(prompt_audio_data).to(device)
+                
+                result = {
+                    "text": text_tokens,
+                    "wav": wav,
+                    #
+                    "conditioning": conditioning.squeeze(0),
+                    "cond_lens": torch.tensor([conditioning.shape[-1]], dtype=torch.long),
+                    "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+                    "wav_lengths": torch.tensor([wav.shape[-1]], dtype=torch.long),
+                    "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+                    "raw_mel": raw_mel.squeeze(0),
+                    "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+                }
+                return result
+            
+            # 如果speaker相关的数据量不足5条，直接老方法进行加载
+            else:
+                audio_file = os.path.join(self.root_path, wav_path)
+                wav, raw_mel, conditioning = process_prompt_audio(audio_file, use_crop=self.use_crop)
+                phones = g2p_ja(text)
+                text_tokens = self.tokenizer.convert_tokens_to_ids(phones)
+                result = {
+                    "text": text_tokens,
+                    "wav": wav,
+                    #
+                    "conditioning": conditioning.squeeze(0),
+                    "cond_lens": torch.tensor([conditioning.shape[-1]], dtype=torch.long),
+                    "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+                    "wav_lengths": torch.tensor([wav.shape[-1]], dtype=torch.long),
+                    "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+                    "raw_mel": raw_mel.squeeze(0),
+                    "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+                }
+                return result
+
+        except Exception as e:
+            print(f"Error processing {index}: {e}")
+            import traceback
+            traceback.print_exc()
+            return None
+        
 
 
 
@@ -683,18 +813,33 @@ def collate_fn(batch):
 
 
 
+
 if __name__ == "__main__":
-    dataset = UNAL_Special_dataset_Compose(
-        json_file="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/"
-        "Special_Data_Pipeline/output/Final_special_data/high_tone_music_sound/finder_with_transcripts.json"
+    dataset = UNAL_JP_dataset(
+        root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Japanese_Datasets/Tidy_v4",
+        meta_file="combined_metadata_cleaned_with_speaker_20251117_with_similarity_filtered.csv",
+        use_crop=True
     )
     print("Dataset length: ", len(dataset))
-    x = dataset[0]
-    import ipdb;ipdb.set_trace()
+    # x = dataset[0]
+    subdataset = Subset(dataset, range(17949*4, 17949*4+4))
+    data_loader = torch.utils.data.DataLoader(
+        dataset, batch_size=4, collate_fn=collate_fn, shuffle=False,
+    )
+    for i, batch in tqdm(enumerate(data_loader), total=len(data_loader)):
+        import ipdb; ipdb.set_trace()        
 
 
 
 
+# if __name__ == "__main__":
+#     dataset = UNAL_Special_dataset_Compose(
+#         json_file="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/"
+#         "Special_Data_Pipeline/output/Final_special_data/high_tone_music_sound/finder_with_transcripts.json"
+#     )
+#     print("Dataset length: ", len(dataset))
+#     x = dataset[0]
+#     import ipdb;ipdb.set_trace()
 
 
 

@@ -79,7 +79,7 @@ if __name__ == "__main__":
     parser.add_argument("--save_num", type=int, default=0)
     parser.add_argument("--server_port", type=int, default=8888)
     parser.add_argument("--server_address", type=str, default="localhost")
-    parser.add_argument("--route", type=str, choices=["stream_inference", "stream_inference_yue"], default="stream_inference")
+    parser.add_argument("--route", type=str, choices=["stream_inference", "stream_inference_yue", "stream_inference_ja"], default="stream_inference")
     args = parser.parse_args()
     
     while True:

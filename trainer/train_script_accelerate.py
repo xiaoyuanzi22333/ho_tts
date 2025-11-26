@@ -28,7 +28,7 @@ import re
 # from cantonese import g2p, text_normalize
 from tqdm import tqdm
 
-from dataset import Emilia_indextts_dataset, UNAL_yue_dataset_V2, zoeng_indextts_dataset, collate_fn
+from dataset import Emilia_indextts_dataset, UNAL_yue_dataset_V2, zoeng_indextts_dataset, UNAL_JP_dataset, collate_fn
 
 
 
@@ -175,15 +175,24 @@ if __name__ == "__main__":
     scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=20, gamma=0.2)
     
     # dataset = zoeng_indextts_dataset()
-    dataset = UNAL_yue_dataset_V2(
-        meta_file="Filtered_Results_with_audio_duration_and_split.csv"
+    # dataset = UNAL_yue_dataset_V2(
+    #     meta_file="Filtered_Results_with_audio_duration_and_split.csv"
+    # )
+    dataset = UNAL_JP_dataset(
+        root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Japanese_Datasets/Tidy_v4", 
+        meta_file="combined_metadata_cleaned_with_speaker_20251117_with_similarity_filtered.csv",
     )
+    subdataset = torch.utils.data.Subset(dataset, range(17949*4, 17949*4+4))
     print("Dataset length: ", len(dataset))
     
     data_loader = torch.utils.data.DataLoader(
         dataset, batch_size=batch_size, collate_fn=collate_fn, 
         num_workers=args.num_workers, prefetch_factor=args.prefetch_factor, shuffle=False,
     )
+    
+    # data_loader = torch.utils.data.DataLoader(
+    #     subdataset, batch_size=batch_size, collate_fn=collate_fn, shuffle=False,
+    # )
     
     # use accelerate to prepare the model, optimizer, data loader and scheduler
     gpt, optimizer, data_loader, scheduler = accelerator.prepare(gpt, optimizer, data_loader, scheduler)
@@ -209,7 +218,6 @@ if __name__ == "__main__":
             cond_mel_lengths = batch["cond_lens"].to(device)
             speech_conditioning_latent = batch["conditioning"].to(device)
 
-            
             with accelerator.accumulate(gpt), accelerator.autocast():
                 loss_text, loss_mel, mel_logits = gpt.forward(
                     speech_conditioning_latent=speech_conditioning_latent,

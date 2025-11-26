@@ -17,6 +17,7 @@ import warnings
 
 from indextts.vqvae.xtts_dvae import DiscreteVAE
 from trainer.cantonese import g2p, text_normalize
+from trainer.japanese_processor import g2p as g2p_ja
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -598,24 +599,28 @@ class IndexTTS:
             print(f"origin text:{text}")
         start_time = time.perf_counter()
 
-        # 如果参考音频改变了，才需要重新生成 cond_mel, 提升速度
-        if self.cache_cond_mel is None or self.cache_audio_prompt != audio_prompt:
-            audio, sr = torchaudio.load(audio_prompt)
-            audio = torch.mean(audio, dim=0, keepdim=True)
-            if audio.shape[0] > 1:
-                audio = audio[0].unsqueeze(0)
-            audio = torchaudio.transforms.Resample(sr, 24000)(audio)
-            cond_mel = MelSpectrogramFeatures()(audio).to(self.device)
-            cond_mel_frame = cond_mel.shape[-1]
-            if verbose:
-                print(f"cond_mel shape: {cond_mel.shape}", "dtype:", cond_mel.dtype)
+        if isinstance(audio_prompt, str):
+            # 如果参考音频改变了，才需要重新生成 cond_mel, 提升速度
+            if self.cache_cond_mel is None or self.cache_audio_prompt != audio_prompt:
+                audio, sr = torchaudio.load(audio_prompt)
+                audio = torch.mean(audio, dim=0, keepdim=True)
+                if audio.shape[0] > 1:
+                    audio = audio[0].unsqueeze(0)
+                audio = torchaudio.transforms.Resample(sr, 24000)(audio)
+                cond_mel = MelSpectrogramFeatures()(audio).to(self.device)
+                cond_mel_frame = cond_mel.shape[-1]
+                if verbose:
+                    print(f"cond_mel shape: {cond_mel.shape}", "dtype:", cond_mel.dtype)
 
-            self.cache_audio_prompt = audio_prompt
-            self.cache_cond_mel = cond_mel
+                self.cache_audio_prompt = audio_prompt
+                self.cache_cond_mel = cond_mel
+            else:
+                cond_mel = self.cache_cond_mel
+                cond_mel_frame = cond_mel.shape[-1]
+                pass
         else:
-            cond_mel = self.cache_cond_mel
+            cond_mel = audio_prompt
             cond_mel_frame = cond_mel.shape[-1]
-            pass
 
         self._set_gr_progress(0.1, "text processing...")
         auto_conditioning = cond_mel
@@ -986,7 +991,6 @@ class IndexTTS:
             wav_data = wav.type(torch.int16)
             wav_data = wav_data.numpy().T
             return (sampling_rate, wav_data)    
-        
         
     @torch.inference_mode
     def stream_generator(self, audio_prompt, text, lang=None, output_path=None, verbose=False, max_text_tokens_per_sentence=120, **generation_kwargs):
@@ -1365,12 +1369,16 @@ class IndexTTS:
         
         text_tokens_list = []
         for lang, text in zip(lang_list, text_list):
-            if lang != "yue":   # 中英文
-                text_tokens_list.append(self.tokenizer.tokenize(text))
-            elif lang == "yue":   # 粤语
+            if lang == "yue":   # 粤语
                 norm_text = text_normalize(text)
                 phones, w2p = g2p(norm_text)
                 text_tokens_list.append(phones)
+            elif lang == "JA" or lang == "ja":   # 日文
+                phones = g2p_ja(text)
+                phones = [f"JP{phone}" for phone in phones]
+                text_tokens_list.append(phones)
+            else:   # 中英文
+                text_tokens_list.append(self.tokenizer.tokenize(text))
                 
         sentences = text_tokens_list
         text_lengths = []
@@ -1462,9 +1470,9 @@ class IndexTTS:
                     yield wav_chunk.cpu(), actual_length
             
     @torch.inference_mode
-    def infer_stream_batch(self, audio_prompt_list, text_list, output_path, verbose=False, max_text_tokens_per_sentence=120, **generation_kwargs):                    
+    def infer_stream_batch(self, audio_prompt_list, text_list, lang_list, verbose=False, max_text_tokens_per_sentence=120, **generation_kwargs):                    
         
-        generator = self.stream_generator_batch(audio_prompt_list, text_list, output_path, verbose, max_text_tokens_per_sentence, **generation_kwargs)
+        generator = self.stream_generator_batch(audio_prompt_list, text_list, lang_list, max_text_tokens_per_sentence, verbose, **generation_kwargs)
         sampling_rate = 24000
         wavs = []
         time_start = time.perf_counter()
@@ -1657,7 +1665,179 @@ class IndexTTS:
             wav_data = wav_data.numpy().T
             return (sampling_rate, wav_data)
         
-        
+
+    def infer_ja(self, audio_prompt, text, output_path, verbose=False, max_text_tokens_per_sentence=120,lang=None, **generation_kwargs):
+        print(">> start japanese single inference...")
+        self._set_gr_progress(0, "start inference...")
+        if verbose:
+            print(f"origin text:{text}")
+        start_time = time.perf_counter()
+
+        # 如果参考音频改变了，才需要重新生成 cond_mel, 提升速度
+        if self.cache_cond_mel is None or self.cache_audio_prompt != audio_prompt:
+            audio, sr = torchaudio.load(audio_prompt)
+            audio = torch.mean(audio, dim=0, keepdim=True)
+            if audio.shape[0] > 1:
+                audio = audio[0].unsqueeze(0)
+            audio = torchaudio.transforms.Resample(sr, 24000)(audio)
+            cond_mel = MelSpectrogramFeatures()(audio).to(self.device)
+            cond_mel_frame = cond_mel.shape[-1]
+            if verbose:
+                print(f"cond_mel shape: {cond_mel.shape}", "dtype:", cond_mel.dtype)
+
+            self.cache_audio_prompt = audio_prompt
+            self.cache_cond_mel = cond_mel
+        else:
+            cond_mel = self.cache_cond_mel
+            cond_mel_frame = cond_mel.shape[-1]
+            pass
+
+        self._set_gr_progress(0.1, "text processing...")
+        auto_conditioning = cond_mel
+        phones = g2p_ja(text)
+        text_tokens_list = phones
+        sentences = self.tokenizer.split_sentences(text_tokens_list, max_text_tokens_per_sentence)
+        if verbose:
+            print("text token count:", len(text_tokens_list))
+            print("sentences count:", len(sentences))
+            print("max_text_tokens_per_sentence:", max_text_tokens_per_sentence)
+            print(*sentences, sep="\n")
+        do_sample = generation_kwargs.pop("do_sample", True)
+        top_p = generation_kwargs.pop("top_p", 0.8)
+        top_k = generation_kwargs.pop("top_k", 30)
+        temperature = generation_kwargs.pop("temperature", 1.0)
+        autoregressive_batch_size = 1
+        length_penalty = generation_kwargs.pop("length_penalty", 0.0)
+        num_beams = generation_kwargs.pop("num_beams", 3) 
+        repetition_penalty = generation_kwargs.pop("repetition_penalty", 10.0)
+        max_mel_tokens = generation_kwargs.pop("max_mel_tokens", 600)
+        sampling_rate = 24000
+        # lang = "EN"
+        # lang = "ZH"
+        wavs = []
+        gpt_gen_time = 0
+        gpt_forward_time = 0
+        bigvgan_time = 0
+        progress = 0
+        has_warned = False
+        print("sentences: ", sentences)
+        print(len(sentences))
+        for sent in sentences:
+            sent = [f"JP{token}" for token in sent]
+            text_tokens = self.tokenizer.convert_tokens_to_ids(sent)
+            text_tokens = torch.tensor(text_tokens, dtype=torch.int32, device=self.device).unsqueeze(0)
+            # text_tokens = F.pad(text_tokens, (0, 1))  # This may not be necessary.
+            # text_tokens = F.pad(text_tokens, (1, 0), value=0)
+            # text_tokens = F.pad(text_tokens, (0, 1), value=1)
+            if verbose:
+                print(text_tokens)
+                print(f"text_tokens shape: {text_tokens.shape}, text_tokens type: {text_tokens.dtype}")
+                # debug tokenizer
+                text_token_syms = self.tokenizer.convert_ids_to_tokens(text_tokens[0].tolist())
+                print("text_token_syms is same as sentence tokens", text_token_syms == sent)
+
+            # text_len = torch.IntTensor([text_tokens.size(1)], device=text_tokens.device)
+            # print(text_len)
+            progress += 1
+            self._set_gr_progress(0.2 + 0.4 * (progress-1) / len(sentences), f"gpt inference latent... {progress}/{len(sentences)}")
+            m_start_time = time.perf_counter()
+            with torch.no_grad():
+                with torch.amp.autocast(text_tokens.device.type, enabled=self.dtype is not None, dtype=self.dtype):
+                    # GenerationMode.BEAM_SAMPLE for E2E
+                    # GenerationMode.SAMPLE for streaming
+                    # num_beams = 1
+                    print("gpt inference speech...")
+                    codes = self.gpt.inference_speech(auto_conditioning, text_tokens,
+                                                        cond_mel_lengths=torch.tensor([auto_conditioning.shape[-1]],
+                                                                                      device=text_tokens.device),
+                                                        # text_lengths=text_len,
+                                                        do_sample=do_sample,
+                                                        top_p=top_p,
+                                                        top_k=top_k,
+                                                        temperature=temperature,
+                                                        num_return_sequences=autoregressive_batch_size,
+                                                        length_penalty=length_penalty,
+                                                        num_beams=num_beams,
+                                                        repetition_penalty=repetition_penalty,
+                                                        max_generate_length=max_mel_tokens,
+                                                        **generation_kwargs)
+                gpt_gen_time += time.perf_counter() - m_start_time
+                if not has_warned and (codes[:, -1] != self.stop_mel_token).any():
+                    warnings.warn(
+                        f"WARN: generation stopped due to exceeding `max_mel_tokens` ({max_mel_tokens}). "
+                        f"Input text tokens: {text_tokens.shape[1]}. "
+                        f"Consider reducing `max_text_tokens_per_sentence`({max_text_tokens_per_sentence}) or increasing `max_mel_tokens`.",
+                        category=RuntimeWarning
+                    )
+                    has_warned = True
+
+                code_lens = torch.tensor([codes.shape[-1]], device=codes.device, dtype=codes.dtype)
+                if verbose:
+                    print(codes, type(codes))
+                    print(f"codes shape: {codes.shape}, codes type: {codes.dtype}")
+                    print(f"code len: {code_lens}")
+
+                # remove ultra-long silence if exits
+                # temporarily fix the long silence bug.
+                codes, code_lens = self.remove_long_silence(codes, silent_token=52, max_consecutive=30)
+                if verbose:
+                    print(codes, type(codes))
+                    print(f"fix codes shape: {codes.shape}, codes type: {codes.dtype}")
+                    print(f"code len: {code_lens}")
+                self._set_gr_progress(0.2 + 0.4 * progress / len(sentences), f"gpt inference speech... {progress}/{len(sentences)}")
+                m_start_time = time.perf_counter()
+                # latent, text_lens_out, code_lens_out = \
+                with torch.amp.autocast(text_tokens.device.type, enabled=self.dtype is not None, dtype=self.dtype):
+                    latent = \
+                        self.gpt(auto_conditioning, text_tokens,
+                                    torch.tensor([text_tokens.shape[-1]], device=text_tokens.device), codes,
+                                    code_lens*self.gpt.mel_length_compression,
+                                    cond_mel_lengths=torch.tensor([auto_conditioning.shape[-1]], device=text_tokens.device),
+                                    return_latent=True, clip_inputs=False)
+                        
+                        
+                    gpt_forward_time += time.perf_counter() - m_start_time
+
+                    m_start_time = time.perf_counter()
+                    wav, _ = self.bigvgan(latent, auto_conditioning.transpose(1, 2))
+                    bigvgan_time += time.perf_counter() - m_start_time
+                    wav = wav.squeeze(1)
+
+                wav = torch.clamp(32767 * wav, -32767.0, 32767.0)
+                if verbose:
+                    print(f"wav shape: {wav.shape}", "min:", wav.min(), "max:", wav.max())
+                # wavs.append(wav[:, :-512])
+                wavs.append(wav.cpu())  # to cpu before saving
+        end_time = time.perf_counter()
+        self._set_gr_progress(0.9, "save audio...")
+        wav = torch.cat(wavs, dim=1)
+        wav_length = wav.shape[-1] / sampling_rate
+        print(f">> Reference audio length: {cond_mel_frame * 256 / sampling_rate:.2f} seconds")
+        print(f">> gpt_gen_time: {gpt_gen_time:.2f} seconds")
+        print(f">> gpt_forward_time: {gpt_forward_time:.2f} seconds")
+        print(f">> bigvgan_time: {bigvgan_time:.2f} seconds")
+        print(f">> Total inference time: {end_time - start_time:.2f} seconds")
+        print(f">> Generated audio length: {wav_length:.2f} seconds")
+        print(f">> RTF: {(end_time - start_time) / wav_length:.4f}")
+
+        # save audio
+        wav = wav.cpu()  # to cpu
+        if output_path:
+            # 直接保存音频到指定路径中
+            if os.path.isfile(output_path):
+                os.remove(output_path)
+                print(">> remove old wav file:", output_path)
+            if os.path.dirname(output_path) != "":
+                os.makedirs(os.path.dirname(output_path), exist_ok=True)
+            torchaudio.save(output_path, wav.type(torch.int16), sampling_rate)
+            print(">> wav file saved to:", output_path)
+
+            return wav.cpu().numpy().astype(np.int16).squeeze(0)
+        else:
+            # 返回以符合Gradio的格式要求
+            wav_data = wav.type(torch.int16)
+            wav_data = wav_data.numpy().T
+            return (sampling_rate, wav_data)
         
         
 
@@ -1665,14 +1845,14 @@ if __name__ == "__main__":
     tts = IndexTTS(
         cfg_path="checkpoints/config.yaml", 
         model_dir="checkpoints", 
-        gpt_ckpt="checkpoints_special_1015/gpt_freeze_yue_epoch_1.pth",
+        gpt_ckpt="outputs/checkpoints_special_1031/gpt_freeze_yue_epoch_6.pth",
         # gpt_ckpt="checkpoints/gpt.pth",
         is_fp16=False, 
         use_cuda_kernel=True)
     
     # text = "学妹的胸好软，好喜欢把学妹的乳头含进去了。学妹也很舒服吧。"
-    text = "唔…嗯…不要…啊，慢一点…嗯嗯，啊…好…好奇怪…啊啊，停…停一下…嗯，啊啊…太…太快了…嗯嗯，啊…"
-    # text = "嗯,啊，不要,啊啊，慢点.嗯嗯，啊！"
+    # text = "唔…嗯…不要…啊，慢一点…嗯嗯，啊…好…好奇怪…啊啊，停…停一下…嗯，啊啊…太…太快了…嗯嗯，啊…"
+    text = "嗯,啊，不要,啊啊，慢点.嗯嗯，啊！"
     # prompt_wav="wavs/really_special_sound3.wav"
     prompt_wav="special/normal_case.wav"
     tts.infer(audio_prompt=prompt_wav, text=text, output_path="special_sound_normal.wav", verbose=False)

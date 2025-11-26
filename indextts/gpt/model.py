@@ -1172,7 +1172,6 @@ class UnifiedVoice(nn.Module):
             speech_conditioning_input = self.conditioning_encoder(speech_conditioning_input)  # (b, d, s)
             conds = self.perceiver_encoder(speech_conditioning_input.transpose(1, 2))  # (b, 32, d)
         elif self.condition_type == "conformer_perceiver":
-            # import ipdb; ipdb.set_trace()
             # speech_conditioning_input = speech_conditioning_input.unsqueeze(0)
             # cond_mel_lengths = cond_mel_lengths.unsqueeze(0).unsqueeze(0).unsqueeze(0)
             speech_conditioning_input, mask = self.conditioning_encoder(speech_conditioning_input.transpose(1, 2),
@@ -1330,6 +1329,7 @@ class UnifiedVoice(nn.Module):
         text_mask = (text_targets != -1).float()
         mel_mask = (mel_targets != -1).float()
 
+        # 此处进行了改动，动态根据不同batch的长度进行loss计算，可能有问题？也许
         loss_text = F.cross_entropy(text_logits, text_targets.long(), ignore_index=-1, reduction='none')
         loss_mel = F.cross_entropy(mel_logits, mel_targets.long(), ignore_index=-1, reduction='none')
         
@@ -1534,8 +1534,6 @@ class UnifiedVoice(nn.Module):
                                             num_return_sequences=num_return_sequences,
                                             **hf_generate_kwargs)
         print("using one time generation method")
-        # import ipdb
-        # ipdb.set_trace()
         output = self.inference_model.generate(inputs, 
                                             bos_token_id=self.start_mel_token, pad_token_id=self.stop_mel_token,
                                             eos_token_id=self.stop_mel_token, attention_mask=attention_mask,

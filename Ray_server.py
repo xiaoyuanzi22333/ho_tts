@@ -26,6 +26,8 @@ parser.add_argument('--load-zh-normal', action='store_true', default=False, help
 parser.add_argument('--load-zh-stream', action='store_true', default=False, help='Load zh stream model')
 parser.add_argument('--load-yue-normal', action='store_true', default=False, help='Load yue normal model')
 parser.add_argument('--load-yue-stream', action='store_true', default=False, help='Load yue stream model')
+parser.add_argument('--load-ja-normal', action='store_true', default=False, help='Load ja normal model')
+parser.add_argument('--load-ja-stream', action='store_true', default=False, help='Load ja stream model')
 
 
 
@@ -39,6 +41,8 @@ LOAD_ZH_NORMAL = args.load_zh_normal
 LOAD_ZH_STREAM = args.load_zh_stream
 LOAD_YUE_NORMAL = args.load_yue_normal
 LOAD_YUE_STREAM = args.load_yue_stream
+LOAD_JA_NORMAL = args.load_ja_normal
+LOAD_JA_STREAM = args.load_ja_stream
 
 
 
@@ -77,6 +81,7 @@ class TTSServe:
                 )
             else:
                 self.tts_normal = None
+                
             if LOAD_YUE_NORMAL:
                 self.tts_yue = IndexTTS(
                     cfg_path="checkpoints/config_yue.yaml",
@@ -87,6 +92,18 @@ class TTSServe:
                 )
             else:
                 self.tts_yue = None
+                
+            if LOAD_JA_NORMAL:
+                self.tts_ja = IndexTTS(
+                    cfg_path="checkpoints/config_ja.yaml",
+                    model_dir="checkpoints",
+                    gpt_ckpt="checkpoints/gpt_tuned_ja.pth",
+                    is_fp16=True,
+                    use_cuda_kernel=True
+                )
+            else:
+                self.tts_ja = None
+            
             if LOAD_ZH_STREAM:
                 self.tts_normal_stream = IndexTTS(
                     cfg_path="checkpoints/config.yaml",
@@ -107,6 +124,18 @@ class TTSServe:
                 )
             else:
                 self.tts_yue_stream = None
+            
+            if LOAD_JA_STREAM:
+                self.tts_ja_stream = IndexTTS(
+                    cfg_path="checkpoints/config_ja.yaml",
+                    model_dir="checkpoints",
+                    gpt_ckpt="checkpoints/gpt_tuned_ja.pth",
+                    is_fp16=True,
+                    use_cuda_kernel=True
+                )
+            else:
+                self.tts_ja_stream = None
+            
             print("IndexTTS model loaded successfully")
         except Exception as e:
             print(f"Failed to load IndexTTS: {str(e)}")
@@ -366,6 +395,104 @@ class TTSServe:
             status_code=200,
             media_type="text/plain",
         )
+    
+    
+    @serve.batch(max_batch_size=MAX_BATCH_SIZE, batch_wait_timeout_s=BATCH_WAIT_TIMEOUT_S)
+    async def stream_inference_batch_ja(self, request: list[TTSRequest]):
+        print(f"Processing ja stream_inference batch with {len(request)} requests")
+        # Validate all requests
+        for i, req in enumerate(request):
+            if not all([req.text, req.lang]):
+                raise HTTPException(status_code=400, detail=f"Missing required parameters: text, lang for request {i}")
+            
+            if req.user_name == "default_user":
+                raise HTTPException(status_code=400, detail=f"please prompt a user name for request {i}")
+            
+            audio_prompt = f"wavs/{req.user_name}.wav"
+            if not os.path.exists(audio_prompt):
+                raise HTTPException(status_code=400, detail=f"please use a valid user name for request {i}")
+        
+        # Prepare batch parameters for stream_generator_batch
+        audio_prompt_list = []
+        text_list = []
+        lang_list = []
+        
+        for req in request:
+            audio_prompt = f"wavs/{req.user_name}.wav"
+            audio_prompt_list.append(audio_prompt)
+            text_list.append(req.text)
+            lang_list.append(req.lang)
+        
+        params_generation = {
+            "audio_prompt_list": audio_prompt_list,
+            "text_list": text_list,
+            "lang_list": lang_list,
+            "output_path": None,
+            "verbose": False
+        }
+        
+        # print("Batch params_generation:")
+        # print(f"audio_prompt_list: {audio_prompt_list}")
+        # print(f"text_list: {text_list}")
+        
+        try:
+            generator = self.tts_ja_stream.stream_generator_batch(**params_generation)
+            finished = [False] * len(request)
+            # 直接在这里处理流式输出，避免额外的包装层
+            for audio_chunk, actual_lengths in generator:
+                # print("audio_chunk.shape: ", audio_chunk.shape)
+                # print("actual_lengths: ", actual_lengths)
+                base64_string_list = []
+                for i in range(len(request)):
+                    if finished[i]:
+                        base64_string_list.append("END\n")
+                        continue
+                    # Extract individual audio chunk for each batch item
+                    actual_length = actual_lengths[i]
+                    audio_data = audio_chunk[i].cpu().detach().to(torch.float32).numpy().astype(np.float32)
+                    if (actual_length+1)%20 != 0 and not finished[i]:
+                        audio_data = audio_data[:,:(actual_length-1)%20*1024]
+                        finished[i] = True
+                    audio_int16 = audio_data.astype(np.int16)
+                    byte_data = audio_int16.tobytes()
+                    base64_string = base64.b64encode(byte_data).decode('utf-8') + '\n'
+                    base64_string_list.append(base64_string)
+                
+                yield base64_string_list
+                await asyncio.sleep(0.1)
+            
+            yield ["END\n"] * len(request)
+        except Exception as e:
+            print(f"Error in stream_inference_batch_ja: {str(e)}")
+            self.handle_exception(e)
+    
+    @app.post("/stream_inference_ja")
+    async def stream_inference_ja(self, request: TTSRequest = Body(...)):
+        print(f"Processing stream_inference_ja request: {request}")
+        
+        # Validate request before starting streaming response
+        if not all([request.text, request.lang]):
+            raise HTTPException(status_code=400, detail="Missing required parameters: text, lang")
+        
+        if request.user_name == "default_user":
+            raise HTTPException(status_code=400, detail="please prompt a user name")
+        
+        audio_prompt = f"wavs/{request.user_name}.wav"
+        if not os.path.exists(audio_prompt):
+            raise HTTPException(status_code=400, detail="please use a valid user name")
+        
+        output = self.stream_inference_batch_ja(request)
+        return StreamingResponse(
+            output,
+            status_code=200,
+            media_type="text/plain",
+        )
+
+
+
+
+
+
 
 
 
@@ -441,6 +568,12 @@ class TTSServe:
                             output_path=None, sentences_bucket_max_size=MAX_BATCH_SIZE)
         if LOAD_YUE_STREAM:
             self.tts_yue_stream.infer_batch(text_list=text_list, audio_prompt_list=audio_prompt_list,
+                            output_path=None, sentences_bucket_max_size=MAX_BATCH_SIZE)
+        if LOAD_JA_NORMAL:
+            self.tts_ja.infer_batch(text_list=text_list, audio_prompt_list=audio_prompt_list,
+                            output_path=None, sentences_bucket_max_size=MAX_BATCH_SIZE)
+        if LOAD_JA_STREAM:
+            self.tts_ja_stream.infer_batch(text_list=text_list, audio_prompt_list=audio_prompt_list,
                             output_path=None, sentences_bucket_max_size=MAX_BATCH_SIZE)
 
 

@@ -5,9 +5,9 @@ accelerate launch --config_file trainer/single_accelerate_config.yaml trainer/tr
     --save_epochs 2 \
     --num_workers 8 \
     --prefetch_factor 8 \
-    --cfg_path "checkpoints/config_yue.yaml" \
+    --cfg_path "checkpoints/config_ja.yaml" \
     --dvae_path "checkpoints/dvae.pth" \
-    --gpt_checkpoint "checkpoints/gpt_yue.pth" \
-    --save_checkpoint "outputs/checkpoints_yue_UNALdataset_nopretrain_1028" \
-    --log_dir "outputs/logs_yue_indextts_UNALdataset_nopretrain_1028" \
+    --gpt_checkpoint "checkpoints/gpt_ja.pth" \
+    --save_checkpoint "outputs/checkpoints_ja_UNALdataset_nopretrain_1121" \
+    --log_dir "outputs/logs_ja_indextts_UNALdataset_nopretrain_1121" \
     --enable_logging

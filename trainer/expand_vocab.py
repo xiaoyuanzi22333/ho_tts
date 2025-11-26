@@ -3,9 +3,16 @@ import os
 import sentencepiece as spm
 
 from yue_vocab import yue_symbols
-yue_tokens = sorted(yue_symbols)
+from japanese_processor import ja_symbols
+
+
+# yue_tokens = sorted(yue_symbols)
+
+ja_symbols = ["JP"+symbol for symbol in ja_symbols]
+ja_tokens = sorted(ja_symbols)
 finetune_model_dir = "checkpoints"
 
+import ipdb; ipdb.set_trace()
 
 
 
@@ -40,20 +47,19 @@ if __name__ == "__main__":
     
     
     # # create a new bpe model
-    # old_bpe_model_path = os.path.join(finetune_model_dir, "bpe.model")
-    # new_bpe_model_path = os.path.join(finetune_model_dir, "bpe_new.model")
-    # additional_special_tokens = ["<LAUGHS>", "<GIGGLES>", "<SIGHS>", "<CHUCKLES>"]
-    # expand_vocab(
-    #     old_bpe_model_path,
-    #     new_bpe_model_path,
-    #     additional_special_tokens=yue_tokens,
-    # )
+    old_bpe_model_path = os.path.join(finetune_model_dir, "bpe.model")
+    new_bpe_model_path = os.path.join(finetune_model_dir, "bpe_ja.model")
+    expand_vocab(
+        old_bpe_model_path,
+        new_bpe_model_path,
+        additional_special_tokens=ja_tokens,
+    )
 
 
     # valid the new bpe model
-    new_bpe_model_path = os.path.join(finetune_model_dir, "bpe_new.model")
+    new_bpe_model_path = os.path.join(finetune_model_dir, "bpe_ja.model")
     new_bpe_model = load_sentencepiece_model(new_bpe_model_path)
-    for tag in yue_tokens:
+    for tag in ja_tokens:
         token_id = new_bpe_model.piece_to_id(tag)
         if token_id == new_bpe_model.unk_id():
             print(f"Tag '{tag}' not found in the new BPE model!")
