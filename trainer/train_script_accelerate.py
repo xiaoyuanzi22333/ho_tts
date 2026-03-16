@@ -28,7 +28,7 @@ import re
 # from cantonese import g2p, text_normalize
 from tqdm import tqdm
 
-from dataset import Emilia_indextts_dataset, UNAL_yue_dataset_V2, zoeng_indextts_dataset, UNAL_JP_dataset, collate_fn
+from dataset import Emilia_indextts_dataset, UNAL_JP_dataset_ASMR_archive, UNAL_JP_dataset_combined_dataset, UNAL_MINNAN_dataset, UNAL_Special_dataset_HOHO, UNAL_Special_dataset_HOHO_V2, UNAL_yue_dataset_V2, WeNet_Speech_ZH_dataset, zoeng_indextts_dataset, UNAL_JP_dataset, collate_fn
 
 
 
@@ -76,10 +76,94 @@ class AudioFeatureExtractor:
 
 
 
+
+def train_all_embedding(gpt: UnifiedVoice):
+    # 冻结perceiver_encoder和conditioning_encoder
+    # 微调mel_embedding, text_embedding, mel_head, text_head
+    # 微调gpt
+    for params in gpt.perceiver_encoder.parameters():
+        params.requires_grad = False
+    for params in gpt.conditioning_encoder.parameters():
+        params.requires_grad = False
+    
+    mel_embedding_params = set(id(p) for p in gpt.mel_embedding.parameters())
+    text_embedding_params = set(id(p) for p in gpt.text_embedding.parameters())
+    mel_head_params = set(id(p) for p in gpt.mel_head.parameters())
+    text_head_params = set(id(p) for p in gpt.text_head.parameters())
+    gpt_params = set(id(p) for p in gpt.gpt.parameters())
+    
+    param_groups = [
+        {'params': list(gpt.mel_embedding.parameters()), 'lr': 1e-4, 'name': 'mel_embedding'},
+        {'params': list(gpt.text_embedding.parameters()), 'lr': 1e-4, 'name': 'text_embedding'},
+        {'params': list(gpt.mel_head.parameters()), 'lr': 1e-4, 'name': 'mel_head'},
+        {'params': list(gpt.text_head.parameters()), 'lr': 1e-4, 'name': 'text_head'},
+        {'params': list(gpt.gpt.parameters()), 'lr': 1e-7, 'name': 'gpt'},
+        {
+            'params': [
+                param for param in gpt.parameters()
+                if param.requires_grad and
+                id(param) not in mel_embedding_params and
+                id(param) not in text_embedding_params and
+                id(param) not in gpt_params and
+                id(param) not in mel_head_params and
+                id(param) not in text_head_params
+            ],
+            'lr': 1e-7,  
+            'name': 'others'
+        }
+    ]
+    
+    return param_groups
+
+
+
+
+
+
+
+# text_embedding 只训练后半段时，前 N 行在 step 前通过置零梯度实现“冻结”
+TEXT_EMBEDDING_FREEZE_UPTO = 12000
+
+
+def train_part_embedding(gpt: UnifiedVoice):
+    # 微调mel_embedding, text_embedding, mel_head, text_head
+    # 冻结perceiver_encoder和conditioning_encoder
+    # text_embedding 只训练 [TEXT_EMBEDDING_FREEZE_UPTO:]：整块保持 requires_grad=True，
+    # 在 optimizer.step() 前把 weight.grad[:TEXT_EMBEDDING_FREEZE_UPTO] 置零，否则对 view 设 requires_grad 不会让原参数可训练
+    for params in gpt.perceiver_encoder.parameters():
+        params.requires_grad = False
+    for params in gpt.conditioning_encoder.parameters():
+        params.requires_grad = False
+
+    # 整块可训练，冻结前 12000 行通过训练循环里 zero 对应梯度实现
+    param_groups = [
+        {'params': list(gpt.mel_embedding.parameters()), 'lr': 1e-4, 'name': 'mel_embedding'},
+        {'params': list(gpt.text_embedding.parameters()), 'lr': 1e-4, 'name': 'text_embedding'},
+        {'params': list(gpt.mel_head.parameters()), 'lr': 1e-4, 'name': 'mel_head'},
+        {'params': list(gpt.text_head.parameters()), 'lr': 1e-4, 'name': 'text_head'},
+    ]
+
+    return param_groups
+
+
+def zero_frozen_text_embedding_grad(model, freeze_up_to=TEXT_EMBEDDING_FREEZE_UPTO):
+    """在 optimizer.step() 前调用：把 text_embedding.weight 前 freeze_up_to 行的梯度置零，实现只训练后半段。"""
+    if not hasattr(model, "text_embedding"):
+        return
+    w = model.text_embedding.weight
+    if w.grad is not None and w.grad.shape[0] > freeze_up_to:
+        w.grad[:freeze_up_to] = 0
+
+
+
+
+
    
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Train IndexTTS model')
     parser.add_argument('--epochs', type=int, default=200, help='Number of training epochs')
+    parser.add_argument('--scheduler_step', type=int, default=40, help='Scheduler size')
+    parser.add_argument('--scheduler_gamma', type=float, default=0.2, help='Scheduler gamma')
     parser.add_argument('--batch_size', type=int, default=4, help='Batch size for training')
     parser.add_argument('--grad_accumulation_steps', type=int, default=64, help='Gradient accumulation steps')
     parser.add_argument('--save_checkpoint', type=str, default="checkpoints", help='Directory to save checkpoints')
@@ -91,6 +175,7 @@ if __name__ == "__main__":
     parser.add_argument('--log_dir', type=str, default="logs_yue_indextts", help='Directory for tensorboard logs')
     parser.add_argument('--num_workers', type=int, default=8, help='Number of data loader workers')
     parser.add_argument('--prefetch_factor', type=int, default=8, help='Data loader prefetch factor')
+    # parser.add_argument('--train_type', type=str, default="all", help='Train type: all, part')
     args = parser.parse_args()
     
     # 打印训练参数
@@ -120,6 +205,10 @@ if __name__ == "__main__":
     enable_logging = args.enable_logging
     cfg_path = args.cfg_path
     dvae_path = args.dvae_path
+    scheduler_step = args.scheduler_step
+    scheduler_gamma = args.scheduler_gamma
+    train_type = "part"
+    
     
     if not os.path.exists(save_checkpoint):
         os.makedirs(save_checkpoint, exist_ok=True)
@@ -129,7 +218,6 @@ if __name__ == "__main__":
     accelerator = Accelerator(
         gradient_accumulation_steps=grad_accumulation_steps,
         mixed_precision="bf16",
-        
     )
 
     extractor = AudioFeatureExtractor(cfg_path, dvae_path, sample_rate=24000)
@@ -138,56 +226,71 @@ if __name__ == "__main__":
     load_checkpoint(gpt, args.gpt_checkpoint)
    
     
-    for params in gpt.perceiver_encoder.parameters():
-        params.requires_grad = False
-    for params in gpt.conditioning_encoder.parameters():
-        params.requires_grad = False
-    
-
-    mel_embedding_params = set(id(p) for p in gpt.mel_embedding.parameters())
-    text_embedding_params = set(id(p) for p in gpt.text_embedding.parameters())
-    mel_head_params = set(id(p) for p in gpt.mel_head.parameters())
-    text_head_params = set(id(p) for p in gpt.text_head.parameters())
-    gpt_params = set(id(p) for p in gpt.gpt.parameters())
-    
-    param_groups = [
-        {'params': list(gpt.mel_embedding.parameters()), 'lr': 1e-3, 'name': 'mel_embedding'},
-        {'params': list(gpt.text_embedding.parameters()), 'lr': 1e-3, 'name': 'text_embedding'},
-        {'params': list(gpt.mel_head.parameters()), 'lr': 1e-4, 'name': 'mel_head'},
-        {'params': list(gpt.text_head.parameters()), 'lr': 1e-4, 'name': 'text_head'},
-        {'params': list(gpt.gpt.parameters()), 'lr': 1e-6, 'name': 'gpt'},
-        {
-            'params': [
-                param for param in gpt.parameters()
-                if param.requires_grad and
-                id(param) not in mel_embedding_params and
-                id(param) not in text_embedding_params and
-                id(param) not in gpt_params and
-                id(param) not in mel_head_params and
-                id(param) not in text_head_params
-            ],
-            'lr': 1e-5,  
-            'name': 'others'
-        }
-    ]
+    if train_type == "all":
+        param_groups = train_all_embedding(gpt)
+    elif train_type == "part":
+        param_groups = train_part_embedding(gpt)
+    else:
+        raise ValueError(f"Invalid train type: {train_type}")
     
     optimizer = torch.optim.Adam(param_groups)
-    scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=20, gamma=0.2)
+    scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=scheduler_step, gamma=scheduler_gamma)
     
     # dataset = zoeng_indextts_dataset()
     # dataset = UNAL_yue_dataset_V2(
     #     meta_file="Filtered_Results_with_audio_duration_and_split.csv"
     # )
-    dataset = UNAL_JP_dataset(
-        root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Japanese_Datasets/Tidy_v4", 
-        meta_file="combined_metadata_cleaned_with_speaker_20251117_with_similarity_filtered.csv",
-    )
-    subdataset = torch.utils.data.Subset(dataset, range(17949*4, 17949*4+4))
-    print("Dataset length: ", len(dataset))
     
+    # dataset = UNAL_JP_dataset(
+    #     root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Japanese_Datasets/Tidy_v4", 
+    #     meta_file="combined_metadata_cleaned_with_speaker_20251117_with_similarity_filtered.csv",
+    # )
+    # dataset_combined = UNAL_JP_dataset_combined_dataset(
+    #     root_path="/home/jovyan/work/huangbaixiang/Japanese_dataset/combined-japanese",
+    #     meta_folder="data_meta",
+    #     use_crop=True
+    # )
+    # dataset_asmr = UNAL_JP_dataset_ASMR_archive(
+    #     root_path="/home/jovyan/work/huangbaixiang/Japanese_dataset/ASMR-Archive-Processed",
+    #     meta_folder="2022-08-meta",
+    #     use_crop=True,
+    #     use_nsfw=True
+    # )
+    
+    dataset = UNAL_Special_dataset_HOHO_V2(
+        root_path="/home/jovyan/work/huangbaixiang/xvideo",
+        meta_file="json_file_v1_0304_transformed_filtered.json",
+        prompt_folder="prompt_seg_v1_0304",
+        
+        # meta_file="json_file_v1_0206_transformed_filtered.json",
+        # prompt_folder="prompt_seg_v1_0206",
+        
+        # meta_file="json_file_v1_0120_transformed_filtered.json",
+        # prompt_folder="prompt_seg_v1_0120",
+        use_crop=True,
+        enable_concat_cond=True
+    )
+    
+    
+    # dataset_zh = WeNet_Speech_ZH_dataset(
+    #     use_crop = True,
+    #     top_n = 100
+    # )
+    
+    # dataset = torch.utils.data.ConcatDataset([dataset, dataset_zh])
+    
+    
+    
+    
+    # dataset = torch.utils.data.ConcatDataset([dataset, dataset_combined, dataset_asmr])
+    
+    print("Dataset length: ", len(dataset)) 
+    
+    
+    # 注意这里改了shuffle的判定
     data_loader = torch.utils.data.DataLoader(
         dataset, batch_size=batch_size, collate_fn=collate_fn, 
-        num_workers=args.num_workers, prefetch_factor=args.prefetch_factor, shuffle=False,
+        num_workers=args.num_workers, prefetch_factor=args.prefetch_factor, shuffle=True,
     )
     
     # data_loader = torch.utils.data.DataLoader(
@@ -198,11 +301,17 @@ if __name__ == "__main__":
     gpt, optimizer, data_loader, scheduler = accelerator.prepare(gpt, optimizer, data_loader, scheduler)
     
     date = time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime())
+    run_dir = os.path.join(args.log_dir, date)
+    if accelerator.is_main_process:
+        os.makedirs(run_dir, exist_ok=True)
+        script_copy_path = os.path.join(run_dir, os.path.basename(__file__))
+        shutil.copy2(__file__, script_copy_path)
+        print(f"Copied training script to {script_copy_path}")
     if enable_logging and accelerator.is_main_process:
-        writer = SummaryWriter(log_dir=f"{args.log_dir}/{date}")
+        writer = SummaryWriter(log_dir=run_dir)
     else:
         writer = None
-        
+
     iteration = 0
     for epoch in range(epochs):
         print(f"Epoch {epoch+1}/{epochs}")
@@ -235,6 +344,8 @@ if __name__ == "__main__":
                 # loss = loss / grad_accumulation_steps
                 accelerator.backward(loss)
                 if accelerator.sync_gradients:
+                    if train_type == "part":
+                        zero_frozen_text_embedding_grad(accelerator.unwrap_model(gpt))
                     optimizer.step()
                     optimizer.zero_grad()
         

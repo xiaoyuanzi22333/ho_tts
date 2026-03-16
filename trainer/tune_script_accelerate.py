@@ -28,7 +28,7 @@ import re
 # from cantonese import g2p, text_normalize
 from tqdm import tqdm
 
-from dataset import Emilia_indextts_dataset, UNAL_Special_dataset, UNAL_Special_dataset_Compose, UNAL_yue_dataset, zoeng_indextts_dataset, collate_fn
+from dataset import Emilia_indextts_dataset, UNAL_JP_dataset_ASMR_archive, UNAL_JP_dataset_combined_dataset, UNAL_MINNAN_dataset, UNAL_Special_dataset_HOHO, UNAL_Special_dataset_HOHO_V2, UNAL_yue_dataset_V2, zoeng_indextts_dataset, UNAL_JP_dataset, collate_fn
 
 
 
@@ -80,14 +80,18 @@ class AudioFeatureExtractor:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Train IndexTTS model')
     parser.add_argument('--epochs', type=int, default=200, help='Number of training epochs')
+    parser.add_argument('--scheduler_step', type=int, default=40, help='Scheduler size')
+    parser.add_argument('--scheduler_gamma', type=float, default=0.2, help='Scheduler gamma')
     parser.add_argument('--batch_size', type=int, default=4, help='Batch size for training')
     parser.add_argument('--grad_accumulation_steps', type=int, default=64, help='Gradient accumulation steps')
     parser.add_argument('--save_checkpoint', type=str, default="checkpoints", help='Directory to save checkpoints')
     parser.add_argument('--save_epochs', type=int, default=5, help='Save checkpoint every N epochs')
     parser.add_argument('--enable_logging', action='store_true', default=True, help='Enable tensorboard logging')
-    parser.add_argument('--cfg_path', type=str, default="checkpoints/config_yue.yaml", help='Path to config file')
-    parser.add_argument('--dvae_path', type=str, default="checkpoints/dvae.pth", help='Path to DVAE checkpoint')
+    # 对于tune脚本，就用默认的cfg和gpt来用
+    parser.add_argument('--cfg_path', type=str, default="checkpoints/config.yaml", help='Path to config file')
     parser.add_argument('--gpt_checkpoint', type=str, default="checkpoints/gpt.pth", help='Path to GPT checkpoint')
+    
+    parser.add_argument('--dvae_path', type=str, default="checkpoints/dvae.pth", help='Path to DVAE checkpoint')
     parser.add_argument('--log_dir', type=str, default="logs_yue_indextts", help='Directory for tensorboard logs')
     parser.add_argument('--num_workers', type=int, default=8, help='Number of data loader workers')
     parser.add_argument('--prefetch_factor', type=int, default=8, help='Data loader prefetch factor')
@@ -120,6 +124,9 @@ if __name__ == "__main__":
     enable_logging = args.enable_logging
     cfg_path = args.cfg_path
     dvae_path = args.dvae_path
+    scheduler_step = args.scheduler_step
+    scheduler_gamma = args.scheduler_gamma
+    
     
     if not os.path.exists(save_checkpoint):
         os.makedirs(save_checkpoint, exist_ok=True)
@@ -132,19 +139,9 @@ if __name__ == "__main__":
     )
 
     extractor = AudioFeatureExtractor(cfg_path, dvae_path, sample_rate=24000)
+    
     gpt = UnifiedVoice(**OmegaConf.load(cfg_path).gpt).to(device)
     load_checkpoint(gpt, args.gpt_checkpoint)
-    
-    # 这里主进程单独加载一个IndexTTS模型，用于推理验证
-    if accelerator.is_main_process:
-        tts = IndexTTS(
-            cfg_path="checkpoints/config.yaml", 
-            model_dir="checkpoints", 
-            gpt_ckpt=args.gpt_checkpoint,
-            is_fp16=False,
-            use_cuda_kernel=True
-        )
-    accelerator.wait_for_everyone()
    
     
     for params in gpt.perceiver_encoder.parameters():
@@ -158,17 +155,13 @@ if __name__ == "__main__":
     mel_head_params = set(id(p) for p in gpt.mel_head.parameters())
     text_head_params = set(id(p) for p in gpt.text_head.parameters())
     gpt_params = set(id(p) for p in gpt.gpt.parameters())
-    # perceiver_encoder_params = set(id(p) for p in gpt.perceiver_encoder.parameters())
-    # conditioning_encoder_params = set(id(p) for p in gpt.conditioning_encoder.parameters())
     
     param_groups = [
         {'params': list(gpt.mel_embedding.parameters()), 'lr': 1e-3, 'name': 'mel_embedding'},
         {'params': list(gpt.text_embedding.parameters()), 'lr': 1e-3, 'name': 'text_embedding'},
-        {'params': list(gpt.mel_head.parameters()), 'lr': 1e-5, 'name': 'mel_head'},
-        {'params': list(gpt.text_head.parameters()), 'lr': 1e-5, 'name': 'text_head'},
-        {'params': list(gpt.gpt.parameters()), 'lr': 1e-6, 'name': 'gpt'},
-        # {'params': list(gpt.perceiver_encoder.parameters()), 'lr': 1e-3, 'name': 'perceiver_encoder'},
-        # {'params': list(gpt.conditioning_encoder.parameters()), 'lr': 1e-3, 'name': 'conditioning_encoder'},
+        {'params': list(gpt.mel_head.parameters()), 'lr': 1e-4, 'name': 'mel_head'},
+        {'params': list(gpt.text_head.parameters()), 'lr': 1e-4, 'name': 'text_head'},
+        {'params': list(gpt.gpt.parameters()), 'lr': 1e-7, 'name': 'gpt'},
         {
             'params': [
                 param for param in gpt.parameters()
@@ -178,80 +171,44 @@ if __name__ == "__main__":
                 id(param) not in gpt_params and
                 id(param) not in mel_head_params and
                 id(param) not in text_head_params
-                # id(param) not in perceiver_encoder_params and
-                # id(param) not in conditioning_encoder_params
             ],
-            'lr': 1e-6,  
+            'lr': 1e-7,  
             'name': 'others'
         }
     ]
     
     optimizer = torch.optim.Adam(param_groups)
-    scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=10, gamma=0.2)
-    
-    # dataset = zoeng_indextts_dataset()
-    dataset = UNAL_Special_dataset_Compose(
-        json_file="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/"
-        "Special_Data_Pipeline/output/Final_special_data/high_tone_music_sound/finder_with_transcripts.json",
-        usage="train"
+    scheduler = torch.optim.lr_scheduler.StepLR(optimizer, step_size=scheduler_step, gamma=scheduler_gamma)
+    dataset = UNAL_MINNAN_dataset(
+        root_path = "/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/MinSpeech/minspeech_full_adjust_audios",
+        meta_file = "steve/detailed_audio_info_with_volume_check.csv",
+        use_crop = True,
+        seed = 91
     )
-    print("Training Dataset length: ", len(dataset))
     
-    dataset_test = UNAL_Special_dataset_Compose(
-        json_file="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/"
-        "Special_Data_Pipeline/output/Final_special_data/high_tone_music_sound/finder_with_transcripts.json",
-        usage="test"
-    )
-    print("Testing Dataset length: ", len(dataset_test))
+    print("Dataset length: ", len(dataset)) 
     
     data_loader = torch.utils.data.DataLoader(
         dataset, batch_size=batch_size, collate_fn=collate_fn, 
         num_workers=args.num_workers, prefetch_factor=args.prefetch_factor, shuffle=False,
     )
-    data_loader_test = torch.utils.data.DataLoader(dataset_test, batch_size=1, collate_fn=collate_fn)
     
     # use accelerate to prepare the model, optimizer, data loader and scheduler
-    gpt, optimizer, data_loader, data_loader_test, scheduler = accelerator.prepare(gpt, optimizer, data_loader, data_loader_test, scheduler)
+    gpt, optimizer, data_loader, scheduler = accelerator.prepare(gpt, optimizer, data_loader, scheduler)
     
     date = time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime())
     if enable_logging and accelerator.is_main_process:
         writer = SummaryWriter(log_dir=f"{args.log_dir}/{date}")
     else:
         writer = None
-        
+
     iteration = 0
     for epoch in range(epochs):
-        
-        # 主进程推理验证
-        if accelerator.is_main_process:
-            # 获取 unwrapped 的训练模型用于推理
-            unwrapped_gpt = accelerator.unwrap_model(gpt)
-            # 确保推理模型已初始化（如果还没有初始化的话）
-            unwrapped_gpt.post_init_gpt2_config(use_deepspeed=False, kv_cache=True, half=False)
-            # 将训练模型赋值给 tts.gpt 用于推理
-            tts.gpt = unwrapped_gpt
-            txt_list = []
-            for idx, batch_test in enumerate(data_loader_test):
-                dir = f"{args.log_dir}/{date}/epoch_{epoch}"
-                os.makedirs(dir, exist_ok=True)
-                audio_prompt = batch_test["raw_prompt_audio"][0]
-                target_audio = batch_test["wav"][0]
-                torchaudio.save(f"{dir}/target_audio_{idx}.wav", target_audio.cpu(), 24000)
-                torchaudio.save(f"{dir}/audio_prompt_{idx}.wav", audio_prompt.cpu(), 24000)
-                
-                tts.infer(
-                    audio_prompt=batch_test["conditioning"],
-                    text=batch_test["raw_text"][0],
-                    output_path=f"{dir}/special_sound_{idx}.wav"
-                )
-                txt_list.append(batch_test["raw_text"][0])
-            with open(f"{dir}/txt_list_{epoch}.txt", "w") as f:
-                for txt in txt_list:
-                    f.write(txt + "\n")
-        
         print(f"Epoch {epoch+1}/{epochs}")
         loss_text_sum, loss_mel_sum, loss_total_sum = 0.0, 0.0, 0.0
-        for batch in tqdm(data_loader, ncols=int(shutil.get_terminal_size().columns/2 - 1), desc="Training"):
+        for batch in tqdm(data_loader, ncols=int(shutil.get_terminal_size().columns/2 - 10)):
+            if batch is None:
+                continue
             
             audio_codes = extractor.mel_to_codes(batch["raw_mel"]).to(device)
             text_codes = batch["text"].to(device)
@@ -259,11 +216,7 @@ if __name__ == "__main__":
             wav_lengths = batch["wav_lengths"].to(device)
             cond_mel_lengths = batch["cond_lens"].to(device)
             speech_conditioning_latent = batch["conditioning"].to(device)
-            if "similarity_score" in batch.keys():
-                similarity_score = batch["similarity_score"].to(device)
-            else:
-                similarity_score = None
-            
+
             with accelerator.accumulate(gpt), accelerator.autocast():
                 loss_text, loss_mel, mel_logits = gpt.forward(
                     speech_conditioning_latent=speech_conditioning_latent,
@@ -273,27 +226,23 @@ if __name__ == "__main__":
                     wav_lengths=wav_lengths,
                     cond_mel_lengths=cond_mel_lengths.squeeze(-1),
                 )
-                
+                loss_text = loss_text.mean()
+                loss_mel = loss_mel.mean()
                 # ipdb.set_trace()
                 loss = 0.1 * loss_text + 0.9 * loss_mel
-                # 根据相似度缩放损失
-                if similarity_score is not None:
-                    loss = loss.unsqueeze(1)
-                    loss = loss / (similarity_score/0.2 + 5)
-                    loss = loss.mean()
                 # loss = loss / grad_accumulation_steps
                 accelerator.backward(loss)
                 if accelerator.sync_gradients:
                     optimizer.step()
                     optimizer.zero_grad()
         
-            loss_text_sum += loss_text.mean().detach().item()
-            loss_mel_sum += loss_mel.mean().detach().item()
-            loss_total_sum += loss.mean().detach().item()
+            loss_text_sum += loss_text.detach().item()
+            loss_mel_sum += loss_mel.detach().item()
+            loss_total_sum += loss.detach().item()
 
             if enable_logging and accelerator.is_main_process:
-                writer.add_scalar("Loss_Iter/Text", loss_text.mean().detach().item(), iteration)
-                writer.add_scalar("Loss_Iter/Mel", loss_mel.mean().detach().item(), iteration)
+                writer.add_scalar("Loss_Iter/Text", loss_text.detach().item(), iteration)
+                writer.add_scalar("Loss_Iter/Mel", loss_mel.detach().item(), iteration)
                 writer.add_scalar("Loss_Iter/Total", loss.detach().item(), iteration)
             iteration += 1
         
@@ -309,18 +258,9 @@ if __name__ == "__main__":
             print("Loss Mel: ", loss_mel_sum / len(data_loader))
             print("Loss Total: ", loss_total_sum / len(data_loader))
         # exit()
-        if epoch < 20:
-            if (epoch) % save_epochs == 0 or epoch == 0 and accelerator.is_main_process:
-                checkpoint_path = os.path.join(save_checkpoint, f"gpt_freeze_yue_epoch_{epoch+1}.pth")
-                torch.save({
-                    'epoch': epoch + 1,
-                    'model_state_dict': accelerator.unwrap_model(gpt).state_dict(),
-                    'optimizer_state_dict': optimizer.state_dict(),
-                    'scheduler_state_dict': scheduler.state_dict(),
-                }, checkpoint_path)
-                print(f"Checkpoint saved at {checkpoint_path}")
-        elif (epoch) % (save_epochs*10) == 0 or epoch == 0 and accelerator.is_main_process:
-            checkpoint_path = os.path.join(save_checkpoint, f"gpt_freeze_yue_epoch_{epoch+1}_checkpoint.pth")
+        
+        if (epoch+1) % save_epochs == 0 or epoch == 0 and accelerator.is_main_process:
+            checkpoint_path = os.path.join(save_checkpoint, f"gpt_freeze_yue_epoch_{epoch+1}.pth")
             torch.save({
                 'epoch': epoch + 1,
                 'model_state_dict': accelerator.unwrap_model(gpt).state_dict(),
@@ -328,6 +268,7 @@ if __name__ == "__main__":
                 'scheduler_state_dict': scheduler.state_dict(),
             }, checkpoint_path)
             print(f"Checkpoint saved at {checkpoint_path}")
+            # accelerator.save_state(output_dir=save_checkpoint)
 
     if enable_logging and accelerator.is_main_process:
         writer.close()

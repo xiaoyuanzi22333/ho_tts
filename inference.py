@@ -1,13 +1,13 @@
 from indextts.infer import IndexTTS
 
 tts = IndexTTS(
-    cfg_path="checkpoints/config.yaml", 
+    cfg_path="checkpoints/config_hoho.yaml", 
     model_dir="checkpoints", 
-    gpt_ckpt="outputs/checkpoints_special_1106/gpt_freeze_yue_epoch_4.pth",
-    # gpt_ckpt="checkpoints/gpt.pth",
+    gpt_ckpt="outputs/checkpoints_hohov2_0206/gpt_freeze_yue_epoch_400.pth",
     is_fp16=False, 
     use_cuda_kernel=True
 )
+
  
 
 for i in range(100000):

@@ -11,8 +11,7 @@ from japanese_processor import ja_symbols
 ja_symbols = ["JP"+symbol for symbol in ja_symbols]
 ja_tokens = sorted(ja_symbols)
 finetune_model_dir = "checkpoints"
-
-import ipdb; ipdb.set_trace()
+hoho_tokens = ['<moan>', '<sigh>', '<hum>', '<scream>', '<screamn>', '<treble>', '<tremble>', '<sorrow>', '<cry>', '<suck>']
 
 
 
@@ -48,18 +47,18 @@ if __name__ == "__main__":
     
     # # create a new bpe model
     old_bpe_model_path = os.path.join(finetune_model_dir, "bpe.model")
-    new_bpe_model_path = os.path.join(finetune_model_dir, "bpe_ja.model")
+    new_bpe_model_path = os.path.join(finetune_model_dir, "bpe_hoho.model")
     expand_vocab(
         old_bpe_model_path,
         new_bpe_model_path,
-        additional_special_tokens=ja_tokens,
+        additional_special_tokens=hoho_tokens,
     )
 
 
     # valid the new bpe model
-    new_bpe_model_path = os.path.join(finetune_model_dir, "bpe_ja.model")
+    new_bpe_model_path = os.path.join(finetune_model_dir, "bpe_hoho.model")
     new_bpe_model = load_sentencepiece_model(new_bpe_model_path)
-    for tag in ja_tokens:
+    for tag in hoho_tokens:
         token_id = new_bpe_model.piece_to_id(tag)
         if token_id == new_bpe_model.unk_id():
             print(f"Tag '{tag}' not found in the new BPE model!")

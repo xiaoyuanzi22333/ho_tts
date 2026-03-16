@@ -24,8 +24,8 @@ def run_script(script_with_args):
 def main(args):
     # 要同时运行的脚本列表
     scripts = [
-        # f"use_inference_api.py --route stream_inference --server_address {args.server_address} --server_port {args.server_port} --save_num 1 --text 'We know technology is advancing quickly, but AI is moving even faster, it is already transforming our lives from the way we work and stay connected' --lang en --user_name linzhiling_new_1channel",  
-        # f"use_inference_api.py --route stream_inference --server_address {args.server_address} --server_port {args.server_port} --save_num 2 --text 'Hello world, this is a test for speech synthesis' --lang en --user_name Donald_Trump",
+        f"use_inference_api.py --route stream_inference_yue --server_address {args.server_address} --server_port {args.server_port} --save_num 1 --text '端到端隐私加密确保您可以放心体验所有模型' --lang yue --user_name chatgpt_man",  
+        f"use_inference_api.py --route stream_inference --server_address {args.server_address} --server_port {args.server_port} --save_num 2 --text 'Hello world, this is a test for speech synthesis' --lang en --user_name Donald_Trump",
         # f"use_inference_api.py --route stream_inference --server_address {args.server_address} --server_port {args.server_port} --save_num 3 --text 'Technology is advancing rapidly' --lang en --user_name Donald_Trump",
         # f"use_inference_api.py --route stream_inference --server_address {args.server_address} --server_port {args.server_port} --save_num 4 --text 'AI and machine learning are transforming the world' --lang en --user_name Donald_Trump",  
 
@@ -51,20 +51,20 @@ def main(args):
         
         #######
         
-        f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 1 --text 'こんにちは、良い一日を' --lang ja --user_name Donald_Trump",
-        f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 2 --text 'のぞみは満席だったけど、ひかりならギリギリ座れたよ！' --lang ja --user_name linzhiling_new_1channel",
-        f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 3 --text 'ちょっと待って！ヴェトナムのホーチミンでリュック盗まれちゃってさ…' --lang ja --user_name linzhiling_new_1channel",
-        f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 4 --text '大丈夫、ファスナー付きのシークレットポケットに入れてたからセーフ！' --lang ja --user_name linzhiling_new_1channel",
+        # f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 1 --text 'こんにちは、良い一日を' --lang ja --user_name Donald_Trump",
+        # f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 2 --text 'のぞみは満席だったけど、ひかりならギリギリ座れたよ！' --lang ja --user_name linzhiling_new_1channel",
+        # f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 3 --text 'ちょっと待って！ヴェトナムのホーチミンでリュック盗まれちゃってさ…' --lang ja --user_name linzhiling_new_1channel",
+        # f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 4 --text '大丈夫、ファスナー付きのシークレットポケットに入れてたからセーフ！' --lang ja --user_name linzhiling_new_1channel",
         
-        f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 5 --text 'こんにちは、良い一日を' --lang ja --user_name Andy_Lau",
-        f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 6 --text 'のぞみは満席だったけど、ひかりならギリギリ座れたよ！' --lang ja --user_name Andy_Lau",
-        f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 7 --text 'ちょっと待って！ヴェトナムのホーチミンでリュック盗まれちゃってさ…' --lang ja --user_name linzhiling_new_1channel",
-        f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 8 --text '大丈夫、ファスナー付きのシークレットポケットに入れてたからセーフ！' --lang ja --user_name linzhiling_new_1channel",
+        # f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 5 --text 'こんにちは、良い一日を' --lang ja --user_name Andy_Lau",
+        # f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 6 --text 'のぞみは満席だったけど、ひかりならギリギリ座れたよ！' --lang ja --user_name Andy_Lau",
+        # f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 7 --text 'ちょっと待って！ヴェトナムのホーチミンでリュック盗まれちゃってさ…' --lang ja --user_name linzhiling_new_1channel",
+        # f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 8 --text '大丈夫、ファスナー付きのシークレットポケットに入れてたからセーフ！' --lang ja --user_name linzhiling_new_1channel",
         
-        f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 9  --text 'こんにちは、良い一日を' --lang ja --user_name Donald_Trump",
-        f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 10 --text 'のぞみは満席だったけど、ひかりならギリギリ座れたよ！' --lang ja --user_name Andy_Lau",
-        f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 11 --text 'ちょっと待って！ヴェトナムのホーチミンでリュック盗まれちゃってさ…' --lang ja --user_name Andy_Lau",
-        f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 12 --text '大丈夫、ファスナー付きのシークレットポケットに入れてたからセーフ！' --lang ja --user_name Donald_Trump",
+        # f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 9  --text 'こんにちは、良い一日を' --lang ja --user_name Donald_Trump",
+        # f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 10 --text 'のぞみは満席だったけど、ひかりならギリギリ座れたよ！' --lang ja --user_name Andy_Lau",
+        # f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 11 --text 'ちょっと待って！ヴェトナムのホーチミンでリュック盗まれちゃってさ…' --lang ja --user_name Andy_Lau",
+        # f"use_inference_api.py --route stream_inference_ja --server_address {args.server_address} --server_port {args.server_port} --save_num 12 --text '大丈夫、ファスナー付きのシークレットポケットに入れてたからセーフ！' --lang ja --user_name Donald_Trump",
     ]
     
     # 创建进程列表

@@ -32,7 +32,7 @@ def init_resized_embeddings_weights_with_mean(old_embedding_weight: torch.Tensor
     mean_embed = torch.mean(old_embed_weight_f32, axis=0)
     old_centered_embed = old_embed_weight_f32 - mean_embed
     covariance = old_centered_embed.T @ old_centered_embed / old_num_tokens
-
+    
     epsilon = 1e-9
     is_covariance_psd = constraints.positive_definite.check(epsilon * covariance).all()
     if is_covariance_psd:
@@ -112,7 +112,7 @@ if __name__ == "__main__":
     pre_trained_gpt_path = "checkpoints/gpt.pth"
     pre_trained_gpt = torch.load(pre_trained_gpt_path, map_location="cpu", weights_only=True)
     
-    added_num_tokens = 42
+    added_num_tokens = 10
     number_text_tokens = config.gpt.number_text_tokens
     new_gpt_config = config.gpt.copy()
     new_gpt_config.number_text_tokens = number_text_tokens + added_num_tokens
@@ -127,13 +127,13 @@ if __name__ == "__main__":
     finetune_model_dir = "checkpoints"
     if not os.path.exists(finetune_model_dir):
         os.makedirs(finetune_model_dir)
-    resized_model_path = os.path.join(finetune_model_dir, "gpt_ja.pth")
+    resized_model_path = os.path.join(finetune_model_dir, "gpt_hoho.pth")
     torch.save(resized_text_state_dict, resized_model_path)
     new_config = config.copy()
     new_config.gpt_checkpoint = os.path.basename(resized_model_path)
     new_config.gpt = new_gpt_config
-    new_config.dataset.bpe_model = "bpe_ja.model"
-    new_config_path = os.path.join(finetune_model_dir, "config_ja.yaml")
+    new_config.dataset.bpe_model = "bpe_hoho.model"
+    new_config_path = os.path.join(finetune_model_dir, "config_hoho.yaml")
     OmegaConf.save(new_config, new_config_path)
     print(f"Resized model saved to: {resized_model_path}")
     print(f"New configuration saved to: {new_config_path}")

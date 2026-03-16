@@ -1,13 +1,12 @@
 accelerate launch --config_file trainer/single_accelerate_config.yaml trainer/tune_script_accelerate.py \
-    --epochs 200 \
-    --batch_size 8 \
-    --grad_accumulation_steps 64 \
-    --save_epochs 3 \
-    --num_workers 1 \
-    --prefetch_factor 1 \
-    --cfg_path "checkpoints/config.yaml" \
-    --dvae_path "checkpoints/dvae.pth" \
-    --gpt_checkpoint "checkpoints/gpt.pth" \
-    --save_checkpoint "outputs/checkpoints_special_1106" \
-    --log_dir "outputs/logs_special_indextts_1106" \
+    --epochs 50 \
+    --scheduler_step 35 \
+    --scheduler_gamma 0.2 \
+    --batch_size 32 \
+    --grad_accumulation_steps 16 \
+    --save_epochs 5 \
+    --num_workers 4 \
+    --prefetch_factor 4 \
+    --save_checkpoint "outputs/checkpoints_MinNan_0204" \
+    --log_dir "outputs/logs_MinNan_indextts_0204" \
     --enable_logging

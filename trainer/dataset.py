@@ -3,9 +3,10 @@ import json
 import random
 import sys
 import os
-
+import polars as pl
+from io import BytesIO
 from torch.utils.data import Subset
-
+from glob import glob
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 # print(sys.path)
@@ -431,12 +432,6 @@ class UNAL_yue_dataset_V2(torch.utils.data.Dataset):
         except Exception as e:
             print(f"Error processing {self.wav_list[index]}: {e}")
             return None
-        
-        
-        
-    
-    def __len__(self):
-        return len(self.wav_list)
     
 
 
@@ -618,10 +613,6 @@ class UNAL_Special_dataset_Compose(torch.utils.data.Dataset):
         }
 
 
-
-
-
-
 class UNAL_JP_dataset(torch.utils.data.Dataset):
     def __init__(self, 
         root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Japanese_Datasets/Tidy_v4", 
@@ -756,10 +747,559 @@ class UNAL_JP_dataset(torch.utils.data.Dataset):
             return None
         
 
+class UNAL_JP_dataset_combined_dataset(torch.utils.data.Dataset):
+    def __init__(self,
+        root_path="/home/jovyan/work/huangbaixiang/Japanese_dataset/combined-japanese",
+        meta_folder="data_meta",
+        use_crop=True
+    ):
+        self.root_path = root_path
+        self.normalizer = TextNormalizer()
+        self.normalizer.load()
+        self.tokenizer = TextTokenizer("checkpoints/bpe_ja.model", self.normalizer)
+        self.melgenerator = MelSpectrogramFeatures()
+        self.use_crop = use_crop
+        
+        self.df = pl.read_parquet(os.path.join(root_path, meta_folder, "*.parquet"))
+        self.df = self.df.filter(self.df['duration']>5)
+        
+        
+    def __getitem__(self, index):
+        audio_path = os.path.join(self.root_path, self.df[index]["wav_path"][0])
+        duration = self.df[index]["duration"][0]
+        text = self.df[index]["transcription"][0]
+
+        audio_array, audio_sr = torchaudio.load(audio_path)
+        audio = audio_array.mean(dim=0, keepdim=True)
+        if audio_sr != 24000:
+            audio = torchaudio.transforms.Resample(audio_sr, 24000)(audio)
+        
+        if self.use_crop:
+            if audio.shape[-1] > 24000*5 and np.random.random() < 0.9:   # 90% of the time, randomly crop a portion of the audio
+                min_length = audio.shape[-1]*2 // 5
+                max_length = int(audio.shape[-1] * 3 / 5)
+                random_length = np.random.randint(min_length, max_length + 1)
+                
+                max_start = audio.shape[-1] - random_length
+                random_start = np.random.randint(0, max_start + 1)
+                
+                audio_prompt = audio[:, random_start:random_start+random_length]
+            else:
+                audio_prompt = audio
+        else:
+            audio_prompt = audio
+            
+        cond_mel = self.melgenerator(audio_prompt).to(device)
+        raw_mel = self.melgenerator(audio).to(device)
+        
+        phones = g2p_ja(text)
+        phones = ["JP"+phone for phone in phones if phone in ja_symbols]
+        text_tokens = self.tokenizer.convert_tokens_to_ids(phones)
+        
+        return {
+            "text": text_tokens,
+            "wav": audio,
+            "conditioning": cond_mel.squeeze(0),
+            "cond_lens": torch.tensor([cond_mel.shape[-1]], dtype=torch.long),
+            "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+            "wav_lengths": torch.tensor([audio.shape[-1]], dtype=torch.long),
+            "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+            "raw_mel": raw_mel.squeeze(0),
+            "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+        }
+
+    
+    def __len__(self):
+        return len(self.df)
 
 
 
 
+
+class UNAL_JP_dataset_ASMR_archive(torch.utils.data.Dataset):
+    def __init__(self,
+        root_path="/home/jovyan/work/huangbaixiang/Japanese_dataset/ASMR-Archive-Processed",
+        meta_folder="2022-08-meta",
+        use_crop=True,
+        use_nsfw=False
+    ):
+        self.root_path = root_path
+        self.normalizer = TextNormalizer()
+        self.normalizer.load()
+        self.tokenizer = TextTokenizer("checkpoints/bpe_ja.model", self.normalizer)
+        self.melgenerator = MelSpectrogramFeatures()
+        self.use_crop = use_crop
+        
+        self.df = pl.read_parquet(os.path.join(root_path, meta_folder, "*.parquet"))
+        self.df = self.df.filter((self.df['duration']>5) & (self.df['duration']<20))
+        
+        if use_nsfw:
+            self.df = self.df.filter(self.df['nsfw']==True)
+        
+    def __getitem__(self, index):
+        audio_path = os.path.join(self.root_path, self.df[index]["wav_path"][0])
+        text = self.df[index]["text"][0]
+        audio, raw_mel, cond_mel = process_prompt_audio(audio_path)
+        
+        phones = g2p_ja(text)
+        phones = ["JP"+phone for phone in phones if phone in ja_symbols]
+        text_tokens = self.tokenizer.convert_tokens_to_ids(phones)
+        
+        return {
+            "text": text_tokens,
+            "wav": audio,
+            "conditioning": cond_mel.squeeze(0),
+            "cond_lens": torch.tensor([cond_mel.shape[-1]], dtype=torch.long),
+            "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+            "wav_lengths": torch.tensor([audio.shape[-1]], dtype=torch.long),
+            "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+            "raw_mel": raw_mel.squeeze(0),
+            "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+        }
+        
+    def __len__(self):
+        return len(self.df)
+
+
+# 直接从原始的json里提取信息进行加载
+# 声音未经过任何处理，这个时候训练出来的效果很差，甚至发不出来特殊token的声音
+class UNAL_Special_dataset_HOHO(torch.utils.data.Dataset):
+    def __init__(self,
+        root_path = "/home/jovyan/work/huangbaixiang/xvideo",
+        meta_file = "json_file_v0.json",
+        use_crop = True,
+        seed = 91
+    ):
+        self.root_path = root_path
+        self.meta_file = meta_file
+        self.normalizer = TextNormalizer()
+        self.tokenizer = TextTokenizer("checkpoints/bpe_hoho.model", self.normalizer)
+        self.melgenerator = MelSpectrogramFeatures()
+        self.use_crop = use_crop
+        
+        with open(os.path.join(root_path, meta_file), 'r') as f:
+            self.data = json.load(f)
+        
+        self.target_folder = os.path.join(self.root_path, f"{self.data['target']}_audio")
+        usable_data = []
+        vid_names = []
+        lengths = []  # 存储每个数组的长度
+        overall_length = 0
+        for i in range(len(self.data["files"])):
+            if len(self.data["files"][i]["data"]) <= 1:
+                continue
+            data_len = len(self.data["files"][i]["data"])
+            usable_data.append(self.data["files"][i]['data'])
+            lengths.append(data_len)
+            vid_names.append(self.data["files"][i]["vid_name"])
+            overall_length += data_len
+        self.usable_data = usable_data
+        self.vid_names = vid_names
+        self.lengths = lengths  # 存储每个数组的长度
+        self.overall_length = overall_length
+        
+        # 构建累积长度数组，用于快速查找
+        self.cumulative_lengths = [0]
+        for length in lengths:
+            self.cumulative_lengths.append(self.cumulative_lengths[-1] + length)
+        
+        self.seed = seed
+        self.global_index = 0
+    
+    def _find_array_index(self, global_idx):
+        # 使用二分查找找到对应的数组索引
+        import bisect
+        array_idx = bisect.bisect_right(self.cumulative_lengths, global_idx) - 1
+        local_idx = global_idx - self.cumulative_lengths[array_idx]
+        return array_idx, local_idx
+    
+    def __getitem__(self, index):
+        local_random = random.Random(self.seed + self.global_index)
+        self.global_index += 1
+        
+        array_idx, local_idx = self._find_array_index(index)
+        audio_path = os.path.join(self.target_folder, self.vid_names[array_idx]).replace(".mp4", ".wav")
+        local_length = len(self.usable_data[array_idx])
+        text_data = self.usable_data[array_idx][local_idx]["text"]
+        start_time = self.usable_data[array_idx][local_idx]["start"]
+        end_time = self.usable_data[array_idx][local_idx]["end"]
+        if isinstance(start_time, str):
+            start_time = int(start_time.split(":")[0]) * 60*60 + int(start_time.split(":")[1]) * 60 + \
+                int(start_time.split(":")[2]) + float(int(start_time.split(":")[3])/30)
+        if isinstance(end_time, str):
+            end_time = int(end_time.split(":")[0]) * 60*60 + int(end_time.split(":")[1]) * 60 + \
+                int(end_time.split(":")[2]) + float(int(end_time.split(":")[3])/30)
+        
+        audio_data, audio_sr = torchaudio.load(audio_path)
+        if audio_sr != 24000:
+            audio_data = torchaudio.transforms.Resample(audio_sr, 24000)(audio_data)
+        raw_audio_data = audio_data.mean(dim=0, keepdim=True)
+        audio_data = raw_audio_data[:, int(start_time*24000):int(end_time*24000)]
+        try:
+            raw_mel = self.melgenerator(audio_data).to(device)
+        except Exception as e:
+            print(f"Error processing {index}: {e}")
+            import traceback
+            traceback.print_exc()
+            import ipdb; ipdb.set_trace()
+        text_tokens = self.tokenize_text(text_data)
+        text_tokens = self.tokenizer.convert_tokens_to_ids(text_tokens)
+        
+        cond_idx = local_random.randint(0, local_length - 1)
+        cond_start_time = self.usable_data[array_idx][cond_idx]["start"]
+        cond_end_time = self.usable_data[array_idx][cond_idx]["end"]
+        if isinstance(cond_start_time, str):
+            cond_start_time = int(cond_start_time.split(":")[0]) * 60*60 + int(cond_start_time.split(":")[1]) * 60 + \
+                int(cond_start_time.split(":")[2]) + float(int(cond_start_time.split(":")[3])/30)
+        if isinstance(cond_end_time, str):
+            cond_end_time = int(cond_end_time.split(":")[0]) * 60*60 + int(cond_end_time.split(":")[1]) * 60 + \
+                int(cond_end_time.split(":")[2]) + float(int(cond_end_time.split(":")[3])/30)
+        
+        cond_audio_data = raw_audio_data[:, int(cond_start_time*24000):int(cond_end_time*24000)]
+        cond_mel = self.melgenerator(cond_audio_data).to(device)
+        
+        return {
+            "origin_text": text_data,
+            "text": text_tokens,
+            "wav": audio_data,
+            "conditioning": cond_mel.squeeze(0),
+            "cond_lens": torch.tensor([cond_mel.shape[-1]], dtype=torch.long),
+            "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+            "wav_lengths": torch.tensor([audio_data.shape[-1]], dtype=torch.long),
+            "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+            "raw_mel": raw_mel.squeeze(0),
+            "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+        }
+    
+    def __len__(self):
+        return self.overall_length
+    
+    
+    def tokenize_text(self, text):
+        if not text:
+            return []
+        tokens = []
+        # Pattern to match special tokens in angle brackets (e.g., <moan>, <hum>, <sorrow>)
+        special_token_pattern = r'<[^>]+>'
+        # Pattern to match Chinese characters (CJK Unified Ideographs)
+        chinese_pattern = r'[\u4e00-\u9fff]'
+        # Find all matches with their positions
+        matches = []
+        for match in re.finditer(special_token_pattern, text):
+            matches.append((match.start(), match.end(), match.group(), 'special'))
+        for match in re.finditer(chinese_pattern, text):
+            matches.append((match.start(), match.end(), match.group(), 'chinese'))
+        # Sort by position
+        matches.sort(key=lambda x: x[0])
+        # Extract tokens in order
+        for start, end, token, token_type in matches:
+            tokens.append(token)
+        normalized_tokens = []
+        for token in tokens:
+            normalized_tokens.append("▁") # 这个不是下划线，是一个不知道什么符号
+            normalized_tokens.append(token)
+        return normalized_tokens
+
+
+# 记载经过RMS对齐之后的声音
+# 声音质量不一定更好但是音量什么的更稳定更合适
+# 用的trasform，代表把list换成了dict用来加快检索
+class UNAL_Special_dataset_HOHO_V2(torch.utils.data.Dataset):
+    def __init__(self,
+        root_path = "/home/jovyan/work/huangbaixiang/xvideo",
+        meta_file = "json_file_v0_transformed.json",
+        prompt_folder = None,
+        use_crop = True,
+        enable_concat_cond = False,
+        seed = 91
+    ):
+        self.root_path = root_path
+        self.meta_file = meta_file
+        self.normalizer = TextNormalizer()
+        self.tokenizer = TextTokenizer("checkpoints/bpe_hoho.model", self.normalizer)
+        self.melgenerator = MelSpectrogramFeatures()
+        self.use_crop = use_crop
+        self.enable_concat_cond = enable_concat_cond
+        
+        with open(os.path.join(root_path, meta_file), 'r') as f:
+            self.data = json.load(f)
+        
+        # 这里prompt folder决定了是否要采用
+        self.prompt_folder = prompt_folder
+        if self.prompt_folder is not None:
+            self.prompt_folder = os.path.join(self.root_path, self.prompt_folder)
+        
+        # 1. 这里使用经过RMS对齐 并且 经过裁剪 之后的声音数据
+        # 2. 这里的target目前暂时需要手动校准，确保他指向正确的文件夹(after normalize, segement, filtered)
+        # #### 记住训练之前一定要手动check target是否指向的是正确的文件夹
+        self.target_folder = os.path.join(self.root_path, self.data["target"])
+        usable_data = {}
+        vid_names = []
+        lengths = []  # 存储每个数组的长度
+        overall_length = 0
+        for vid_num in list(self.data['files'].keys()):
+            if len(self.data["files"][vid_num]["data"]) <= 1:
+                continue
+            data_len = len(self.data["files"][vid_num]["data"])
+            usable_data[vid_num] = self.data["files"][vid_num]['data']
+            lengths.append(data_len)
+            overall_length += data_len
+        self.usable_data = usable_data
+        self.lengths = lengths  # 存储每个数组的长度
+        self.overall_length = overall_length
+        
+        # 构建累积长度数组，用于快速查找
+        self.cumulative_lengths = [0]
+        for length in lengths:
+            self.cumulative_lengths.append(self.cumulative_lengths[-1] + length)
+        
+        self.seed = seed
+        self.global_index = 0
+    
+    def _find_array_index(self, global_idx):
+        # 使用二分查找找到对应的数组索引
+        import bisect
+        array_idx = bisect.bisect_right(self.cumulative_lengths, global_idx) - 1
+        local_idx = global_idx - self.cumulative_lengths[array_idx]
+        return array_idx, local_idx
+    
+    def __getitem__(self, index):
+        local_random = random.Random(self.seed + self.global_index)
+        self.global_index += 1
+        
+        array_idx, local_idx = self._find_array_index(index)
+        vid_num = list(self.usable_data.keys())[array_idx]
+        audio_path = os.path.join(self.target_folder, f"{vid_num}_{local_idx}.wav")
+        
+        # local length 用来限定 condition index 的范围
+        local_length = len(self.usable_data[vid_num])
+        text_data = self.usable_data[vid_num][local_idx]["text"]
+        audio_data, audio_sr = torchaudio.load(audio_path)
+        if audio_sr != 24000:
+            audio_data = torchaudio.transforms.Resample(audio_sr, 24000)(audio_data)
+        audio_data = audio_data.mean(dim=0, keepdim=True)
+        try:
+            raw_mel = self.melgenerator(audio_data).to(device)
+        except Exception as e:
+            print(f"Error processing {index}: {e}")
+            import traceback
+            traceback.print_exc()
+            import ipdb; ipdb.set_trace()
+        text_tokens = self.tokenize_text(text_data)
+        text_tokens = self.tokenizer.convert_tokens_to_ids(text_tokens)
+        
+        # 如果没有prompt folder则默认去原始音频里采样一个cond
+        if  self.prompt_folder is None:
+            # 这里强制进行偏移，源于0112的实验结果，prompt与target对齐产生的结果效果好很多
+            while True:
+                cond_idx = local_random.randint(0, local_length - 1)
+                if cond_idx != local_idx:
+                    break
+            cond_audio_path = os.path.join(self.target_folder, f"{vid_num}_{cond_idx}.wav")
+            cond_audio_data, cond_audio_sr = torchaudio.load(cond_audio_path)
+            if cond_audio_sr != 24000:
+                cond_audio_data = torchaudio.transforms.Resample(cond_audio_sr, 24000)(cond_audio_data)
+            cond_audio_data = cond_audio_data.mean(dim=0, keepdim=True)
+            cond_mel = self.melgenerator(cond_audio_data).to(device)
+        # 如果有prompt folder则从prompt folder里采样一个cond（排除local_idx对应的文件）
+        else:
+            # 找到所有以vid_num开头的文件
+            pattern = os.path.join(self.prompt_folder, f"{vid_num}_*.wav")
+            matching_files = glob(pattern)
+            
+            length_detector = 0
+            concat_cond_audio_data = []
+            while length_detector < 24000*3:
+                
+                cond_idx = local_random.randint(0, len(matching_files) - 1)
+                cond_audio_path = matching_files[cond_idx]
+                
+                cond_audio_data, cond_audio_sr = torchaudio.load(cond_audio_path)
+                if cond_audio_sr != 24000:
+                    cond_audio_data = torchaudio.transforms.Resample(cond_audio_sr, 24000)(cond_audio_data)
+                cond_audio_data = cond_audio_data.mean(dim=0, keepdim=True)
+                concat_cond_audio_data.append(cond_audio_data)
+                length_detector += cond_audio_data.shape[-1]
+                if not self.enable_concat_cond:
+                    break
+                
+            concat_cond_audio_data = torch.cat(concat_cond_audio_data, dim=-1)
+            cond_mel = self.melgenerator(cond_audio_data).to(device)
+        
+        return {
+            "origin_text": text_data,
+            "text": text_tokens,
+            "wav": audio_data,
+            "conditioning": cond_mel.squeeze(0),
+            "cond_lens": torch.tensor([cond_mel.shape[-1]], dtype=torch.long),
+            "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+            "wav_lengths": torch.tensor([audio_data.shape[-1]], dtype=torch.long),
+            "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+            "raw_mel": raw_mel.squeeze(0),
+            "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+        }
+    
+    def __len__(self):
+        return self.overall_length
+    
+    
+    def tokenize_text(self, text):
+        if not text:
+            return []
+        tokens = []
+        # Pattern to match special tokens in angle brackets (e.g., <moan>, <hum>, <sorrow>)
+        special_token_pattern = r'<[^>]+>'
+        # Pattern to match Chinese characters (CJK Unified Ideographs)
+        chinese_pattern = r'[\u4e00-\u9fff]'
+        # Find all matches with their positions
+        matches = []
+        for match in re.finditer(special_token_pattern, text):
+            matches.append((match.start(), match.end(), match.group(), 'special'))
+        for match in re.finditer(chinese_pattern, text):
+            matches.append((match.start(), match.end(), match.group(), 'chinese'))
+        # Sort by position
+        matches.sort(key=lambda x: x[0])
+        # Extract tokens in order
+        for start, end, token, token_type in matches:
+            tokens.append(token)
+        normalized_tokens = []
+        for token in tokens:
+            normalized_tokens.append("▁") # 这个不是下划线，是一个不知道什么符号
+            normalized_tokens.append(token)
+        return normalized_tokens
+    
+    
+class UNAL_MINNAN_dataset(torch.utils.data.Dataset):
+    def __init__(self,
+        root_path = "/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/MinSpeech/minspeech_full_adjust_audios",
+        meta_file = "steve/detailed_audio_info_with_volume_check.csv",
+        use_crop = True,
+        seed = 91
+    ):
+        self.root_path = root_path
+        self.meta_file = meta_file
+        self.use_crop = use_crop
+        self.seed = seed
+        
+        self.normalizer = TextNormalizer()
+        self.tokenizer = TextTokenizer("checkpoints/bpe.model", self.normalizer)
+        self.melgenerator = MelSpectrogramFeatures()
+    
+        meta_file = os.path.join(root_path, meta_file)
+        self.meta_df = pd.read_csv(meta_file)
+        
+        # 过滤掉声音太小的样本
+        self.meta_df = self.meta_df[self.meta_df["rms_volume"] > 0.1]
+        # 过滤掉声音持续时间太短的样本
+        self.meta_df = self.meta_df[self.meta_df["audio_length"] > 1.0]
+        # 过滤掉文本太长的样本
+        self.meta_df = self.meta_df[self.meta_df["text_length"] < 60]
+        
+        
+        
+        
+    def __len__(self):
+        return len(self.meta_df)
+    
+    
+    def __getitem__(self, index):
+        audio_path = self.meta_df.iloc[index]["file_path"]
+        text_data = self.meta_df.iloc[index]["text"]
+        speaker_id = self.meta_df.iloc[index]["speaker_id"]
+        text_data = self.tokenizer.tokenize(text_data)
+        text_data = self.tokenizer.split_sentences(text_data, 120)[0]
+        text_tokens = self.tokenizer.convert_tokens_to_ids(text_data)
+        audio_path = os.path.join(self.root_path, audio_path)
+        audio_data, audio_sr = torchaudio.load(audio_path)
+        audio_data = audio_data.mean(dim=0, keepdim=True)
+        if audio_sr != 24000:
+            audio_data = torchaudio.transforms.Resample(audio_sr, 24000)(audio_data)
+        raw_mel = self.melgenerator(audio_data).to(device)
+            
+        local_speaker_df = self.meta_df[self.meta_df["speaker_id"] == speaker_id]
+        local_random = random.Random(self.seed + index)
+        cond_idx = local_random.randint(0, len(local_speaker_df) - 1)
+        cond_audio_path = os.path.join(self.root_path, local_speaker_df.iloc[cond_idx]["file_path"])
+        if cond_audio_path != audio_path:
+            cond_audio_data, cond_audio_sr = torchaudio.load(cond_audio_path)
+            if cond_audio_sr != 24000:
+                cond_audio_data = torchaudio.transforms.Resample(cond_audio_sr, 24000)(cond_audio_data)
+            cond_audio_data = cond_audio_data.mean(dim=0, keepdim=True)
+            cond_mel = self.melgenerator(cond_audio_data).to(device)
+        else:
+            cond_mel = raw_mel
+                
+        return {
+            "origin_text": text_data,
+            "text": text_tokens,
+            "wav": audio_data,
+            "conditioning": cond_mel.squeeze(0),
+            "cond_lens": torch.tensor([cond_mel.shape[-1]], dtype=torch.long),
+            "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+            "wav_lengths": torch.tensor([audio_data.shape[-1]], dtype=torch.long),
+            "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+            "raw_mel": raw_mel.squeeze(0),
+            "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+        }
+    
+
+
+
+class WeNet_Speech_ZH_dataset(torch.utils.data.Dataset):
+    def __init__(self,
+        root_path = "/home/jovyan/work/huangbaixiang/wenet-speech/Basic/WenetSpeech4TTS_Basic_0",
+        use_crop = True,
+        top_n = 100
+    ):
+        self.root_path = root_path
+        self.top_n = top_n
+        self.meta_file = f"top_{top_n}_selected_files.txt"
+        self.use_crop = use_crop
+        self.wav_folder = os.path.join(self.root_path, "wavs")
+        self.txt_folder = os.path.join(self.root_path, "txts")
+        self.normalizer = TextNormalizer()
+        self.tokenizer = TextTokenizer("checkpoints/bpe_hoho.model", self.normalizer)
+        self.melgenerator = MelSpectrogramFeatures()
+        
+        with open(os.path.join(self.root_path, self.meta_file), "r") as f:
+            self.meta_df = f.read().splitlines()
+        
+    
+    def __getitem__(self, index):
+        
+        meta_file = self.meta_df[index]
+        wav_path = os.path.join(self.wav_folder, meta_file).replace(".txt", ".wav")
+        txt_path = os.path.join(self.txt_folder, meta_file)
+        audio_data, audio_sr = torchaudio.load(wav_path)
+        with open(txt_path, "r") as f:
+            content = f.read().splitlines()
+            text = content[0].split("\t")[1]
+        text_data = self.tokenizer.tokenize(text)
+        text_data = self.tokenizer.split_sentences(text_data, 120)[0]
+        text_tokens = self.tokenizer.convert_tokens_to_ids(text_data)
+        
+        audio_data, raw_mel, cond_mel = process_prompt_audio(wav_path)
+        return {
+            "origin_text": text_data,
+            "text": text_tokens,
+            "wav": audio_data,
+            "conditioning": cond_mel.squeeze(0),
+            "cond_lens": torch.tensor([cond_mel.shape[-1]], dtype=torch.long),
+            "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+            "wav_lengths": torch.tensor([audio_data.shape[-1]], dtype=torch.long),
+            "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+            "raw_mel": raw_mel.squeeze(0),
+            "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+        }
+
+
+    
+    def __len__(self):
+        return self.top_n
+    
+    
+    
+    
 
 def collate_fn(batch):
     batch = [item for item in batch if item is not None]
@@ -814,20 +1354,91 @@ def collate_fn(batch):
 
 
 
+# if __name__ == "__main__":
+#     dataset = WeNet_Speech_ZH_dataset(
+#         use_crop = True,
+#         top_n = 100
+#     )
+#     print("Dataset length: ", len(dataset))
+#     x = dataset[0]
+#     import ipdb; ipdb.set_trace()
+
+
+
+
+# if __name__ == "__main__":
+#     dataset = UNAL_MINNAN_dataset(
+#         root_path = "/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/MinSpeech/minspeech_full_adjust_audios",
+#         meta_file = "steve/detailed_audio_info_with_volume_check.csv",
+#         use_crop = True,
+#         seed = 91
+#     )
+#     print("Dataset length: ", len(dataset))
+#     x = dataset[0]
+#     import ipdb; ipdb.set_trace()
+
+
+
+
 if __name__ == "__main__":
-    dataset = UNAL_JP_dataset(
-        root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Japanese_Datasets/Tidy_v4",
-        meta_file="combined_metadata_cleaned_with_speaker_20251117_with_similarity_filtered.csv",
-        use_crop=True
+    dataset = UNAL_Special_dataset_HOHO_V2(
+        root_path="/home/jovyan/work/huangbaixiang/xvideo",
+        # meta_file="json_file_v1_0206_transformed_filtered.json",
+        # prompt_folder = "prompt_seg_v1_0206",
+        
+        meta_file="json_file_v1_0304_transformed_filtered.json",
+        prompt_folder = "prompt_seg_v1_0304",
+        use_crop=True,
+        enable_concat_cond=True
     )
     print("Dataset length: ", len(dataset))
-    # x = dataset[0]
-    subdataset = Subset(dataset, range(17949*4, 17949*4+4))
-    data_loader = torch.utils.data.DataLoader(
-        dataset, batch_size=4, collate_fn=collate_fn, shuffle=False,
-    )
-    for i, batch in tqdm(enumerate(data_loader), total=len(data_loader)):
-        import ipdb; ipdb.set_trace()        
+    for idx, item in enumerate(dataset):
+        print(idx)
+    import ipdb; ipdb.set_trace()
+
+
+# if __name__ == "__main__":
+#     dataset = UNAL_JP_dataset_ASMR_archive(
+#         root_path="/home/jovyan/work/huangbaixiang/Japanese_dataset/ASMR-Archive-Processed",
+#         meta_folder="2022-08-meta",
+#         use_crop=True
+#     )
+#     print("Dataset length: ", len(dataset))
+#     x = dataset[0]
+#     import ipdb; ipdb.set_trace()
+
+
+
+
+
+# if __name__ == "__main__":
+#     dataset = UNAL_JP_dataset_combined_dataset(
+#         root_path="/home/jovyan/work/huangbaixiang/Japanese_dataset/combined-japanese",
+#         use_crop=True
+#     )
+#     print("Dataset length: ", len(dataset))
+#     x = dataset[0]
+#     import ipdb; ipdb.set_trace()
+
+
+
+
+
+
+# if __name__ == "__main__":
+#     dataset = UNAL_JP_dataset(
+#         root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Japanese_Datasets/Tidy_v4",
+#         meta_file="combined_metadata_cleaned_with_speaker_20251117_with_similarity_filtered.csv",
+#         use_crop=True
+#     )
+#     print("Dataset length: ", len(dataset))
+#     # x = dataset[0]
+#     subdataset = Subset(dataset, range(17949*4, 17949*4+4))
+#     data_loader = torch.utils.data.DataLoader(
+#         dataset, batch_size=4, collate_fn=collate_fn, shuffle=False,
+#     )
+#     for i, batch in tqdm(enumerate(data_loader), total=len(data_loader)):
+#         import ipdb; ipdb.set_trace()        
 
 
 
