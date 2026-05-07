@@ -25,3 +25,5 @@ concurrent*
 *.pt
 special_sound*
 audio_codes*
+minnan_output
+*.wav

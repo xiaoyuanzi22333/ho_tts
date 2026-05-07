@@ -1534,12 +1534,113 @@ class UnifiedVoice(nn.Module):
                                             num_return_sequences=num_return_sequences,
                                             **hf_generate_kwargs)
         print("using one time generation method")
+
         output = self.inference_model.generate(inputs, 
                                             bos_token_id=self.start_mel_token, pad_token_id=self.stop_mel_token,
                                             eos_token_id=self.stop_mel_token, attention_mask=attention_mask,
                                             max_length=max_length, logits_processor=logits_processor,
                                             num_return_sequences=num_return_sequences,
                                             **hf_generate_kwargs)
+        
+        if not isinstance(output, torch.Tensor):
+            attentions = output.attentions
+            output = output.sequences
+        else:
+            attentions = None
+        
+        # Hardcoded attention map dump (best-effort).
+        # Writes a PNG next to the working directory when attentions are available.
+        if attentions is not None:
+            # `attentions` structure (decoder-only generate):
+            #   attentions[t] -> tuple(num_layers) of tensors [B, H, q_len, k_len]
+            # Usually: t=0 has q_len==k_len==prompt_len; subsequent t have q_len==1, k_len grows by 1 each step.
+            try:
+                import os
+                import matplotlib.pyplot as plt
+                save_attention_map_path = "debug/attention_map.png"
+                save_attention_map_layer = -1
+                save_attention_map_seq_index = 0
+
+                # Pick one layer and (optionally) one sequence in batch.
+                layer_attn_steps = []
+                for step_attn in attentions:
+                    if step_attn is None:
+                        layer_attn_steps.append(None)
+                    else:
+                        layer_attn_steps.append(step_attn[save_attention_map_layer])
+
+                # Find first non-None tensor to infer prompt length / heads.
+                first_tensor = next((x for x in layer_attn_steps if x is not None), None)
+                if first_tensor is not None:
+                    # Ensure index in range
+                    bsz = int(first_tensor.shape[0])
+                    seq_i = int(save_attention_map_seq_index)
+                    if seq_i < 0:
+                        seq_i = bsz + seq_i
+                    seq_i = max(0, min(seq_i, bsz - 1))
+
+                    prompt_len = int(first_tensor.shape[-1])
+                    num_steps = len(layer_attn_steps)
+                    total_len = prompt_len + max(0, num_steps - 1)
+
+                    # Build full [T, T] attention matrix by stitching query rows over steps.
+                    # Reduce heads by mean for visualization.
+                    full = torch.zeros((total_len, total_len), dtype=torch.float32, device="cpu")
+
+                    # Step 0: [H, L, L] -> mean over heads -> [L, L]
+                    step0 = layer_attn_steps[0]
+                    if step0 is not None and step0.shape[-2] == prompt_len and step0.shape[-1] == prompt_len:
+                        a0 = step0[seq_i].float().mean(dim=0).detach().cpu()  # [L, L]
+                        full[:prompt_len, :prompt_len] = a0
+
+                    # Steps 1..N-1: [H, 1, K] -> mean over heads -> [K]
+                    for t in range(1, num_steps):
+                        st = layer_attn_steps[t]
+                        if st is None:
+                            continue
+                        if st.shape[-2] != 1:
+                            continue
+                        row = prompt_len + (t - 1)
+                        if row >= total_len:
+                            break
+                        vec = st[seq_i].float().mean(dim=0).squeeze(0).detach().cpu()  # [K]
+                        k = int(vec.shape[-1])
+                        full[row, : min(k, total_len)] = vec[: min(k, total_len)]
+
+                    os.makedirs(os.path.dirname(save_attention_map_path) or ".", exist_ok=True)
+                    import numpy as np
+
+                    full_np = full.numpy().astype(np.float32)
+                    eps = 1e-8
+
+                    # Row-wise normalization: each query row is scaled to [0,1] by its own max.
+                    row_max = np.max(full_np, axis=1, keepdims=True)
+                    full_row = full_np / (row_max + eps)
+                    full_row = np.nan_to_num(full_row, nan=0.0, posinf=0.0, neginf=0.0)
+
+                    # 1) Full map (row-normalized)
+                    fig = plt.figure(figsize=(12, 12))
+                    ax = fig.add_subplot(1, 1, 1)
+                    im = ax.imshow(
+                        full_row,
+                        cmap="magma",
+                        origin="lower",
+                        aspect="auto",
+                        interpolation="nearest",
+                        vmin=0.0,
+                        vmax=1.0,
+                    )
+                    ax.set_title(f"Attention map (row-norm) layer={save_attention_map_layer}, seq={seq_i}")
+                    ax.set_xlabel("Key position")
+                    ax.set_ylabel("Query position")
+                    fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
+                    fig.tight_layout()
+                    row_path = save_attention_map_path.replace(".png", "_row.png")
+                    fig.savefig(row_path, dpi=300)
+                    plt.close(fig)
+            except Exception as _e:
+                # Attention map saving is best-effort; never break inference.
+                pass
         
         if isinstance(output, torch.Tensor):
             return output[:, trunc_index:]

@@ -21,7 +21,13 @@ tts = IndexTTS(
     # gpt_ckpt = "outputs/checkpoints_hohov2_0227/gpt_freeze_yue_epoch_600.pth",
     
     # gpt_ckpt = "outputs/checkpoints_hohov2_0302/gpt_freeze_yue_epoch_600.pth",
-    gpt_ckpt = "outputs/checkpoints_hohov2_0305/gpt_freeze_yue_epoch_600.pth",
+    
+    # gpt_ckpt = "outputs/checkpoints_hohov2_0305/gpt_freeze_yue_epoch_600.pth",
+    # gpt_ckpt = "outputs/checkpoints_hohov2_0306/gpt_freeze_yue_epoch_600.pth",
+    # gpt_ckpt = "outputs/checkpoints_hohov2_0307/gpt_freeze_yue_epoch_600.pth",
+    # gpt_ckpt = "outputs/checkpoints_hohov2_0308/gpt_freeze_yue_epoch_600.pth",
+    
+    gpt_ckpt = "outputs/checkpoints_hohov2_0319/gpt_freeze_yue_epoch_600.pth",
 
     is_fp16=False, 
     use_cuda_kernel=True
@@ -32,8 +38,8 @@ tts = IndexTTS(
 audio_prompt = "/home/jovyan/work/huangbaixiang/xvideo/XVideos_国产_1000_v1_0120_audio_segmented_normalized/0099_2.wav"
 # audio_prompt = "/home/jovyan/work/huangbaixiang/xvideo/XVideos_国产_1000_v1_0120_audio_segmented_normalized/0099_1.wav"
 
-audio_prompt = "0099_1_verbal.wav"
-# audio_prompt = "0099_2_verbal.wav"
+# audio_prompt = "0099_1_verbal.wav"
+audio_prompt = "0099_2_verbal.wav"
 
 
 
@@ -71,7 +77,7 @@ target_mel = MelSpectrogramFeatures()(target_wav)
 target_mel = target_mel.to(device)
 reconstructed_mels = vae.infer(target_mel)[0]
 
-# verbal_text = "不准射哦我让你射你才能射。<moan><moan><moan><moan><moan><moan>"
+# verbal_text = "不准射哦我让你射你才能射<moan><moan><moan><moan><moan><moan>"
 # verbal_text = "速度快一点<moan><moan><moan><moan><moan><moan><moan>"
 verbal_text = "快点干我爸爸。<moan><moan><moan><moan><moan><moan>"
 # verbal_text = "<moan><moan><moan><moan><moan><moan>" # 凑合

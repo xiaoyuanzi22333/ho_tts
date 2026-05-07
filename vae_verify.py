@@ -238,9 +238,9 @@ def main():
     # gan = load_gan("checkpoints/bigvgan_generator.pth").to(device)
     
     # wav_path = "/home/jovyan/work/huangbaixiang/xvideo/XVideos_国产_1000_audio_segmented/0099_1.wav"
-    wav_path = "/home/jovyan/work/huangbaixiang/xvideo/XVideos_国产_1000_audio_segmented/0015_0.wav"
+    # wav_path = "/home/jovyan/work/huangbaixiang/xvideo/XVideos_国产_1000_audio_segmented/0015_0.wav"
     # wav_path = "/home/jovyan/work/huangbaixiang/Japanese_dataset/ASMR-Archive-Processed/2022-08/asmr-000000/e25dc86f02c353623a10.flac"
-    
+    wav_path = "0099_2_verbal.wav"
     
     audio_data, audio_sr = torchaudio.load(wav_path)
     if audio_sr != 24000:

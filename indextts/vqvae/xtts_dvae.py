@@ -69,7 +69,7 @@ class Quantize(nn.Module):
         self.register_buffer("embed_avg", embed.clone())
 
     def forward(self, input, return_soft_codes=False):
-        if self.balancing_heuristic and self.codes_full:
+        if self.balancing_heuristic and self.codes_full:    # False
             h = torch.histc(self.codes, bins=self.n_embed, min=0, max=self.n_embed) / len(self.codes)
             mask = torch.logical_or(h > 0.9, h < 0.01).unsqueeze(1)
             ep = self.embed.permute(1, 0)
@@ -354,7 +354,7 @@ class DiscreteVAE(nn.Module):
         img = self.norm(img)
         logits = self.encoder(img).permute((0, 2, 3, 1) if len(img.shape) == 4 else (0, 2, 1))
         sampled, codes, commitment_loss = self.codebook(logits)
-        return self.decode(codes)
+        return self.decode(codes), logits
 
     # Note: This module is not meant to be run in forward() except while training. It has special logic which performs
     # evaluation using quantized values when it detects that it is being run in eval() mode, which will be substantially

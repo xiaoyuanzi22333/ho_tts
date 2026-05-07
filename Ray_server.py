@@ -28,21 +28,23 @@ parser.add_argument('--load-yue-normal', action='store_true', default=False, hel
 parser.add_argument('--load-yue-stream', action='store_true', default=False, help='Load yue stream model')
 parser.add_argument('--load-ja-normal', action='store_true', default=False, help='Load ja normal model')
 parser.add_argument('--load-ja-stream', action='store_true', default=False, help='Load ja stream model')
+parser.add_argument('--load-malay-normal', action='store_true', default=False, help='Load malay normal model')
+parser.add_argument('--load-malay-stream', action='store_true', default=False, help='Load malay stream model')
 
 
 
-args = parser.parse_args()
-NUM_REPLICAS = args.num_replicas
-TOTAL_NUM_GPUS = args.total_num_gpus
-MAX_BATCH_SIZE = args.max_batch_size
-BATCH_WAIT_TIMEOUT_S = args.batch_wait_timeout_s
-SERVER_PORT = args.server_port
-LOAD_ZH_NORMAL = args.load_zh_normal
-LOAD_ZH_STREAM = args.load_zh_stream
-LOAD_YUE_NORMAL = args.load_yue_normal
-LOAD_YUE_STREAM = args.load_yue_stream
-LOAD_JA_NORMAL = args.load_ja_normal
-LOAD_JA_STREAM = args.load_ja_stream
+args: argparse.Namespace = parser.parse_args()
+NUM_REPLICAS: int = args.num_replicas
+TOTAL_NUM_GPUS: int = args.total_num_gpus
+MAX_BATCH_SIZE: int = args.max_batch_size
+BATCH_WAIT_TIMEOUT_S: float = args.batch_wait_timeout_s
+SERVER_PORT: int = args.server_port
+LOAD_ZH_NORMAL: bool = args.load_zh_normal
+LOAD_ZH_STREAM: bool = args.load_zh_stream
+LOAD_YUE_NORMAL: bool = args.load_yue_normal
+LOAD_YUE_STREAM: bool = args.load_yue_stream
+LOAD_JA_NORMAL: bool = args.load_ja_normal
+LOAD_JA_STREAM: bool = args.load_ja_stream
 
 
 
@@ -71,7 +73,8 @@ class TTSServe:
         self.device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
         print(f"Using device: {self.device}")
         try:
-            if LOAD_ZH_NORMAL:
+            # 常规语言模型
+            if LOAD_ZH_NORMAL:# 中文
                 self.tts_normal = IndexTTS(
                     cfg_path="checkpoints/config.yaml",
                     model_dir="checkpoints",
@@ -82,7 +85,7 @@ class TTSServe:
             else:
                 self.tts_normal = None
                 
-            if LOAD_YUE_NORMAL:
+            if LOAD_YUE_NORMAL: # 粤语
                 self.tts_yue = IndexTTS(
                     cfg_path="checkpoints/config_yue.yaml",
                     model_dir="checkpoints",
@@ -93,7 +96,7 @@ class TTSServe:
             else:
                 self.tts_yue = None
                 
-            if LOAD_JA_NORMAL:
+            if LOAD_JA_NORMAL: # 日语
                 self.tts_ja = IndexTTS(
                     cfg_path="checkpoints/config_ja.yaml",
                     model_dir="checkpoints",
@@ -104,7 +107,19 @@ class TTSServe:
             else:
                 self.tts_ja = None
             
-            if LOAD_ZH_STREAM:
+            if LOAD_MALAY_NORMAL: # 马来语
+                self.tts_malay = IndexTTS(
+                    cfg_path="checkpoints/config_malay.yaml",
+                    model_dir="checkpoints",
+                    gpt_ckpt="checkpoints/gpt_tuned_malay.pth",
+                    is_fp16=True,
+                    use_cuda_kernel=True
+                )
+            else:
+                self.tts_malay = None
+            
+            # 流式语言模型
+            if LOAD_ZH_STREAM: # 中文流式
                 self.tts_normal_stream = IndexTTS(
                     cfg_path="checkpoints/config.yaml",
                     model_dir="checkpoints",
@@ -114,7 +129,7 @@ class TTSServe:
                 )
             else:
                 self.tts_normal_stream = None
-            if LOAD_YUE_STREAM:
+            if LOAD_YUE_STREAM: # 粤语流式
                 self.tts_yue_stream = IndexTTS(
                     cfg_path="checkpoints/config_yue.yaml",
                     model_dir="checkpoints",
@@ -125,7 +140,7 @@ class TTSServe:
             else:
                 self.tts_yue_stream = None
             
-            if LOAD_JA_STREAM:
+            if LOAD_JA_STREAM: # 日语流式
                 self.tts_ja_stream = IndexTTS(
                     cfg_path="checkpoints/config_ja.yaml",
                     model_dir="checkpoints",

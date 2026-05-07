@@ -1,10 +1,13 @@
 import torch
 from accelerate import Accelerator
 import shutil
-from indextts.utils.checkpoint import load_checkpoint
+
 torch.multiprocessing.set_start_method('spawn', force=True)
 import sys
 import os
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '.')))
+from indextts.utils.checkpoint import load_checkpoint
 import ipdb
 import argparse
 from torch.utils.tensorboard import SummaryWriter
@@ -12,8 +15,6 @@ import logging
 logging.basicConfig(level=logging.WARNING)
 from indextts.gpt.model import UnifiedVoice
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '.')))
 
 from omegaconf import OmegaConf
 import time
@@ -28,7 +29,7 @@ import re
 # from cantonese import g2p, text_normalize
 from tqdm import tqdm
 
-from dataset import Emilia_indextts_dataset, UNAL_JP_dataset_ASMR_archive, UNAL_JP_dataset_combined_dataset, UNAL_MINNAN_dataset, UNAL_Special_dataset_HOHO, UNAL_Special_dataset_HOHO_V2, UNAL_yue_dataset_V2, WeNet_Speech_ZH_dataset, zoeng_indextts_dataset, UNAL_JP_dataset, collate_fn
+from dataset import Emilia_indextts_dataset, UNAL_JP_dataset_ASMR_archive, UNAL_JP_dataset_combined_dataset, UNAL_MINNAN_dataset, UNAL_Malaysia_dataset, UNAL_Special_dataset_HOHO, UNAL_Special_dataset_HOHO_V2, UNAL_yue_dataset_V2, WeNet_Speech_ZH_dataset, zoeng_indextts_dataset, UNAL_JP_dataset, collate_fn
 
 
 
@@ -108,7 +109,7 @@ def train_all_embedding(gpt: UnifiedVoice):
                 id(param) not in mel_head_params and
                 id(param) not in text_head_params
             ],
-            'lr': 1e-7,  
+            'lr': 1e-8,  
             'name': 'others'
         }
     ]
@@ -207,7 +208,7 @@ if __name__ == "__main__":
     dvae_path = args.dvae_path
     scheduler_step = args.scheduler_step
     scheduler_gamma = args.scheduler_gamma
-    train_type = "part"
+    train_type = "all"
     
     
     if not os.path.exists(save_checkpoint):
@@ -257,20 +258,26 @@ if __name__ == "__main__":
     #     use_nsfw=True
     # )
     
-    dataset = UNAL_Special_dataset_HOHO_V2(
-        root_path="/home/jovyan/work/huangbaixiang/xvideo",
-        meta_file="json_file_v1_0304_transformed_filtered.json",
-        prompt_folder="prompt_seg_v1_0304",
+    # dataset = UNAL_Special_dataset_HOHO_V2(
+    #     root_path="/home/jovyan/work/huangbaixiang/xvideo",
+    #     meta_file="json_file_v1_0304_transformed_filtered.json",
+    #     prompt_folder="prompt_seg_v1_0304",
         
-        # meta_file="json_file_v1_0206_transformed_filtered.json",
-        # prompt_folder="prompt_seg_v1_0206",
+    #     # meta_file="json_file_v1_0206_transformed_filtered.json",
+    #     # prompt_folder="prompt_seg_v1_0206",
         
-        # meta_file="json_file_v1_0120_transformed_filtered.json",
-        # prompt_folder="prompt_seg_v1_0120",
-        use_crop=True,
-        enable_concat_cond=True
-    )
+    #     # meta_file="json_file_v1_0120_transformed_filtered.json",
+    #     # prompt_folder="prompt_seg_v1_0120",
+    #     use_crop=True,
+    #     enable_concat_cond=True
+    # )
     
+    dataset = UNAL_Malaysia_dataset(
+        root_path = "/home/jovyan/work/huangbaixiang/malaysia_data",
+        meta_file = "meta_data.csv",
+        use_crop = True,
+        seed = 91
+    )
     
     # dataset_zh = WeNet_Speech_ZH_dataset(
     #     use_crop = True,
@@ -382,6 +389,13 @@ if __name__ == "__main__":
             }, checkpoint_path)
             print(f"Checkpoint saved at {checkpoint_path}")
             # accelerator.save_state(output_dir=save_checkpoint)
+        torch.save({
+            'epoch': epoch + 1,
+            'model_state_dict': accelerator.unwrap_model(gpt).state_dict(),
+            'optimizer_state_dict': optimizer.state_dict(),
+            'scheduler_state_dict': scheduler.state_dict(),
+        }, "checkpoint_last.pth")
+        print(f"Checkpoint saved at checkpoint_last.pth")
 
     if enable_logging and accelerator.is_main_process:
         writer.close()

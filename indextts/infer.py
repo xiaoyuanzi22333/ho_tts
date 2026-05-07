@@ -593,7 +593,7 @@ class IndexTTS:
             return (sampling_rate, wav_data)
 
     # 原始推理模式
-    def infer(self, audio_prompt, text, output_path, verbose=False, max_text_tokens_per_sentence=120,lang=None, **generation_kwargs):
+    def infer(self, audio_prompt, text, output_path, verbose=False, max_text_tokens_per_sentence=300,lang=None, **generation_kwargs):
         print(">> start inference...")
         self._set_gr_progress(0, "start inference...")
         if verbose:
@@ -728,7 +728,6 @@ class IndexTTS:
                                     code_lens*self.gpt.mel_length_compression,
                                     cond_mel_lengths=torch.tensor([auto_conditioning.shape[-1]], device=text_tokens.device),
                                     return_latent=True, clip_inputs=False)
-                        
                         
                     gpt_forward_time += time.perf_counter() - m_start_time
                     m_start_time = time.perf_counter()
@@ -1379,6 +1378,8 @@ class IndexTTS:
                 phones = g2p_ja(text)
                 phones = [f"JP{phone}" for phone in phones]
                 text_tokens_list.append(phones)
+            elif (lang or "").lower() in ("ms", "msa", "malay"):   # 马来语（需马来 BPE tokenizer 的 checkpoint）
+                text_tokens_list.append(self._tokenize_malay_epitran(text))
             else:   # 中英文
                 text_tokens_list.append(self.tokenizer.tokenize(text))
                 
@@ -1623,7 +1624,6 @@ class IndexTTS:
                                     cond_mel_lengths=torch.tensor([auto_conditioning.shape[-1]], device=text_tokens.device),
                                     return_latent=True, clip_inputs=False)
                         
-                        
                     gpt_forward_time += time.perf_counter() - m_start_time
 
                     m_start_time = time.perf_counter()
@@ -1667,7 +1667,6 @@ class IndexTTS:
             wav_data = wav_data.numpy().T
             return (sampling_rate, wav_data)
         
-
     def infer_ja(self, audio_prompt, text, output_path, verbose=False, max_text_tokens_per_sentence=120,lang=None, **generation_kwargs):
         print(">> start japanese single inference...")
         self._set_gr_progress(0, "start inference...")
@@ -1749,6 +1748,7 @@ class IndexTTS:
                     # GenerationMode.SAMPLE for streaming
                     # num_beams = 1
                     print("gpt inference speech...")
+                    import ipdb; ipdb.set_trace()
                     codes = self.gpt.inference_speech(auto_conditioning, text_tokens,
                                                         cond_mel_lengths=torch.tensor([auto_conditioning.shape[-1]],
                                                                                       device=text_tokens.device),
@@ -1840,8 +1840,178 @@ class IndexTTS:
             wav_data = wav.type(torch.int16)
             wav_data = wav_data.numpy().T
             return (sampling_rate, wav_data)
-        
-    
+
+    def _tokenize_malay_epitran(self, text: str) -> List[str]:
+        """
+        Align with ``trainer.dataset.UNAL_Malaysia_dataset``: Epitran ``msa-Latn``,
+        ``MA_`` + phone, space phone ``MA_ `` → word-piece space ``▁``.
+        """
+        import epitran
+
+        if not getattr(self, "_malay_epi", None):
+            self._malay_epi = epitran.Epitran("msa-Latn")
+        phones = self._malay_epi.trans_list(text)
+        tokens = ["MA_" + p for p in phones]
+        return ["▁" if t == "MA_ " else t for t in tokens]
+
+    def infer_malay(self, audio_prompt, text, output_path, verbose=False, max_text_tokens_per_sentence=120, lang=None, **generation_kwargs):
+        """
+        Malaysian Malay TTS. Use a checkpoint whose ``dataset.bpe_model`` is ``bpe_malay.model``
+        (e.g. ``checkpoints/config_malay.yaml``) so ``self.tokenizer`` matches training.
+        """
+        print(">> start Malay (msa) single inference...")
+        self._set_gr_progress(0, "start inference...")
+        if verbose:
+            print(f"origin text:{text}")
+        start_time = time.perf_counter()
+
+        if self.cache_cond_mel is None or self.cache_audio_prompt != audio_prompt:
+            audio, sr = torchaudio.load(audio_prompt)
+            audio = torch.mean(audio, dim=0, keepdim=True)
+            if audio.shape[0] > 1:
+                audio = audio[0].unsqueeze(0)
+            audio = torchaudio.transforms.Resample(sr, 24000)(audio)
+            cond_mel = MelSpectrogramFeatures()(audio).to(self.device)
+            cond_mel_frame = cond_mel.shape[-1]
+            if verbose:
+                print(f"cond_mel shape: {cond_mel.shape}", "dtype:", cond_mel.dtype)
+
+            self.cache_audio_prompt = audio_prompt
+            self.cache_cond_mel = cond_mel
+        else:
+            cond_mel = self.cache_cond_mel
+            cond_mel_frame = cond_mel.shape[-1]
+
+        self._set_gr_progress(0.1, "text processing...")
+        auto_conditioning = cond_mel
+        text_tokens_list = self._tokenize_malay_epitran(text)
+        sentences = self.tokenizer.split_sentences(text_tokens_list, max_text_tokens_per_sentence)
+        if len(sentences) == 0:
+            raise ValueError("Malay tokenization produced no sentences (empty text or invalid input).")
+        if verbose:
+            print("text token count:", len(text_tokens_list))
+            print("sentences count:", len(sentences))
+            print("max_text_tokens_per_sentence:", max_text_tokens_per_sentence)
+            print(*sentences, sep="\n")
+        do_sample = generation_kwargs.pop("do_sample", True)
+        top_p = generation_kwargs.pop("top_p", 0.8)
+        top_k = generation_kwargs.pop("top_k", 30)
+        temperature = generation_kwargs.pop("temperature", 1.0)
+        autoregressive_batch_size = 1
+        length_penalty = generation_kwargs.pop("length_penalty", 0.0)
+        num_beams = generation_kwargs.pop("num_beams", 3)
+        repetition_penalty = generation_kwargs.pop("repetition_penalty", 10.0)
+        max_mel_tokens = generation_kwargs.pop("max_mel_tokens", 600)
+        sampling_rate = 24000
+        wavs = []
+        gpt_gen_time = 0
+        gpt_forward_time = 0
+        bigvgan_time = 0
+        progress = 0
+        has_warned = False
+        for sent in sentences:
+            text_tokens = self.tokenizer.convert_tokens_to_ids(sent)
+            text_tokens = torch.tensor(text_tokens, dtype=torch.int32, device=self.device).unsqueeze(0)
+            if verbose:
+                print(text_tokens)
+                print(f"text_tokens shape: {text_tokens.shape}, text_tokens type: {text_tokens.dtype}")
+                text_token_syms = self.tokenizer.convert_ids_to_tokens(text_tokens[0].tolist())
+                print("text_token_syms is same as sentence tokens", text_token_syms == sent)
+
+            progress += 1
+            self._set_gr_progress(0.2 + 0.4 * (progress - 1) / len(sentences), f"gpt inference latent... {progress}/{len(sentences)}")
+            m_start_time = time.perf_counter()
+            with torch.no_grad():
+                with torch.amp.autocast(text_tokens.device.type, enabled=self.dtype is not None, dtype=self.dtype):
+                    codes = self.gpt.inference_speech(
+                        auto_conditioning,
+                        text_tokens,
+                        cond_mel_lengths=torch.tensor([auto_conditioning.shape[-1]], device=text_tokens.device),
+                        do_sample=do_sample,
+                        top_p=top_p,
+                        top_k=top_k,
+                        temperature=temperature,
+                        num_return_sequences=autoregressive_batch_size,
+                        length_penalty=length_penalty,
+                        num_beams=num_beams,
+                        repetition_penalty=repetition_penalty,
+                        max_generate_length=max_mel_tokens,
+                        **generation_kwargs,
+                    )
+                gpt_gen_time += time.perf_counter() - m_start_time
+                if not has_warned and (codes[:, -1] != self.stop_mel_token).any():
+                    warnings.warn(
+                        f"WARN: generation stopped due to exceeding `max_mel_tokens` ({max_mel_tokens}). "
+                        f"Input text tokens: {text_tokens.shape[1]}. "
+                        f"Consider reducing `max_text_tokens_per_sentence`({max_text_tokens_per_sentence}) or increasing `max_mel_tokens`.",
+                        category=RuntimeWarning,
+                    )
+                    has_warned = True
+
+                code_lens = torch.tensor([codes.shape[-1]], device=codes.device, dtype=codes.dtype)
+                if verbose:
+                    print(codes, type(codes))
+                    print(f"codes shape: {codes.shape}, codes type: {codes.dtype}")
+                    print(f"code len: {code_lens}")
+
+                codes, code_lens = self.remove_long_silence(codes, silent_token=52, max_consecutive=30)
+                if verbose:
+                    print(codes, type(codes))
+                    print(f"fix codes shape: {codes.shape}, codes type: {codes.dtype}")
+                    print(f"code len: {code_lens}")
+                self._set_gr_progress(0.2 + 0.4 * progress / len(sentences), f"gpt inference speech... {progress}/{len(sentences)}")
+                m_start_time = time.perf_counter()
+                with torch.amp.autocast(text_tokens.device.type, enabled=self.dtype is not None, dtype=self.dtype):
+                    latent = self.gpt(
+                        auto_conditioning,
+                        text_tokens,
+                        torch.tensor([text_tokens.shape[-1]], device=text_tokens.device),
+                        codes,
+                        code_lens * self.gpt.mel_length_compression,
+                        cond_mel_lengths=torch.tensor([auto_conditioning.shape[-1]], device=text_tokens.device),
+                        return_latent=True,
+                        clip_inputs=False,
+                    )
+
+                    gpt_forward_time += time.perf_counter() - m_start_time
+
+                    m_start_time = time.perf_counter()
+                    wav, _ = self.bigvgan(latent, auto_conditioning.transpose(1, 2))
+                    bigvgan_time += time.perf_counter() - m_start_time
+                    wav = wav.squeeze(1)
+
+                wav = torch.clamp(32767 * wav, -32767.0, 32767.0)
+                if verbose:
+                    print(f"wav shape: {wav.shape}", "min:", wav.min(), "max:", wav.max())
+                wavs.append(wav.cpu())
+        end_time = time.perf_counter()
+        self._set_gr_progress(0.9, "save audio...")
+        wav = torch.cat(wavs, dim=1)
+        wav_length = wav.shape[-1] / sampling_rate
+        print(f">> Reference audio length: {cond_mel_frame * 256 / sampling_rate:.2f} seconds")
+        print(f">> gpt_gen_time: {gpt_gen_time:.2f} seconds")
+        print(f">> gpt_forward_time: {gpt_forward_time:.2f} seconds")
+        print(f">> bigvgan_time: {bigvgan_time:.2f} seconds")
+        print(f">> Total inference time: {end_time - start_time:.2f} seconds")
+        print(f">> Generated audio length: {wav_length:.2f} seconds")
+        print(f">> RTF: {(end_time - start_time) / wav_length:.4f}")
+
+        wav = wav.cpu()
+        if output_path:
+            if os.path.isfile(output_path):
+                os.remove(output_path)
+                print(">> remove old wav file:", output_path)
+            if os.path.dirname(output_path) != "":
+                os.makedirs(os.path.dirname(output_path), exist_ok=True)
+            torchaudio.save(output_path, wav.type(torch.int16), sampling_rate)
+            print(">> wav file saved to:", output_path)
+
+            return wav.cpu().numpy().astype(np.int16).squeeze(0)
+        else:
+            wav_data = wav.type(torch.int16)
+            wav_data = wav_data.numpy().T
+            return (sampling_rate, wav_data)
+
     def infer_hoho(self, audio_prompt, text, output_path, verbose=False, max_text_tokens_per_sentence=120,lang=None, **generation_kwargs):
         def tokenize_text(text):
             import re
@@ -2045,37 +2215,63 @@ class IndexTTS:
 
 if __name__ == "__main__":
     tts = IndexTTS(
-        cfg_path="checkpoints/config.yaml", 
+        cfg_path="checkpoints/config_malay.yaml", 
         model_dir="checkpoints", 
-        gpt_ckpt="outputs/checkpoints_special_1031/gpt_freeze_yue_epoch_6.pth",
-        # gpt_ckpt="checkpoints/gpt.pth",
+        gpt_ckpt="outputs/checkpoints_Malaya_0420/gpt_freeze_yue_epoch_20.pth",
         is_fp16=False, 
         use_cuda_kernel=True)
-    
-    # text = "学妹的胸好软，好喜欢把学妹的乳头含进去了。学妹也很舒服吧。"
-    # text = "唔…嗯…不要…啊，慢一点…嗯嗯，啊…好…好奇怪…啊啊，停…停一下…嗯，啊啊…太…太快了…嗯嗯，啊…"
-    text = "嗯,啊，不要,啊啊，慢点.嗯嗯，啊！"
-    # prompt_wav="wavs/really_special_sound3.wav"
-    prompt_wav="special/normal_case.wav"
-    tts.infer(audio_prompt=prompt_wav, text=text, output_path="special_sound_normal.wav", verbose=False)
-    prompt_wav="special/mix_long_case.wav"
-    tts.infer(audio_prompt=prompt_wav, text=text, output_path="special_sound_mix_long.wav", verbose=False)
-    prompt_wav="special/mix_short_case.wav"
-    tts.infer(audio_prompt=prompt_wav, text=text, output_path="special_sound_mix_short.wav", verbose=False)
-    prompt_wav="special/special_case.wav"
-    tts.infer(audio_prompt=prompt_wav, text=text, output_path="special_sound_special.wav", verbose=False)
 
     
+    # prompt_wav="test_data/Andy_Lau_cut6.wav"
+    prompt_wav="test_data/Donald_Trump_cut6.wav"
+    # target_text = "Selamat datang ke sesi ujian suara ini."
+    # target_text = "Kanak-kanak itu sedang memerhatikan burung-burung yang hinggap di atas dahan pohon mangga."
+    target_text = "Sesetengah daripada mereka berasa sangat gembira apabila melihat pelangi yang muncul selepas hujan lebat petang tadi."
+    # tts.infer_malay(audio_prompt=prompt_wav, text=target_text, output_path="malay_output/malay_sound.wav", verbose=False)
+    # tts.infer_malay(audio_prompt=prompt_wav, text=target_text, output_path="malay_output/malay_sound_2.wav", verbose=False)
+    # tts.infer_malay(audio_prompt=prompt_wav, text=target_text, output_path="malay_output/malay_sound_3.wav", verbose=False)
+    # tts.infer_malay(audio_prompt=prompt_wav, text=target_text, output_path="malay_output/malay_sound_4.wav", verbose=False)
+    
+    text_list = [target_text]
+    lang_list = ["malay"]
+    tts.infer_stream_batch(audio_prompt_list=[prompt_wav], text_list=text_list, lang_list=lang_list, verbose=False)
+    tts.infer_stream_batch(audio_prompt_list=[prompt_wav], text_list=text_list, lang_list=lang_list, verbose=False)
+    tts.infer_stream_batch(audio_prompt_list=[prompt_wav], text_list=text_list, lang_list=lang_list, verbose=False)
+    
     exit()
-    text = "喺呢個陽光明媚嘅周末，我哋一家人去咗維多利亞公園散步，仲試咗啲新鮮嘅街頭小食，感覺真係好開心!"
+    
+    # tts = IndexTTS(
+    #     cfg_path="checkpoints/config_yue.yaml", 
+    #     model_dir="checkpoints", 
+    #     gpt_ckpt="checkpoints/gpt_tuned_yue.pth",
+    #     # gpt_ckpt="checkpoints/gpt.pth",
+    #     is_fp16=False, 
+    #     use_cuda_kernel=True)
+    
+    # # text = "学妹的胸好软，好喜欢把学妹的乳头含进去了。学妹也很舒服吧。"
+    # # text = "唔…嗯…不要…啊，慢一点…嗯嗯，啊…好…好奇怪…啊啊，停…停一下…嗯，啊啊…太…太快了…嗯嗯，啊…"
+    # # text = "嗯,啊，不要,啊啊，慢点.嗯嗯，啊！"
+    # # prompt_wav="wavs/really_special_sound3.wav"
+    # prompt_wav="special/normal_case.wav"
+    # tts.infer(audio_prompt=prompt_wav, text=text, output_path="special_sound_normal.wav", verbose=False)
+    # prompt_wav="special/mix_long_case.wav"
+    # tts.infer(audio_prompt=prompt_wav, text=text, output_path="special_sound_mix_long.wav", verbose=False)
+    # prompt_wav="special/mix_short_case.wav"
+    # tts.infer(audio_prompt=prompt_wav, text=text, output_path="special_sound_mix_short.wav", verbose=False)
+    # prompt_wav="special/special_case.wav"
+    # tts.infer(audio_prompt=prompt_wav, text=text, output_path="special_sound_special.wav", verbose=False)
+
+    
+    # exit()
+    # text = "喺呢個陽光明媚嘅周末，我哋一家人去咗維多利亞公園散步，仲試咗啲新鮮嘅街頭小食，感覺真係好開心!"
     # text = "各位朋友，喺講《三國演義》之前啊，我唸一首詞畀大家聽下吓。"
-    # text = "大家好，我叫史蒂夫，很高兴认识大家"
+    text = "大家好，我叫史蒂夫，很高兴认识大家"
     # text = "喺呢個陽光明媚嘅周末"
     # text = "在一个阳光明媚的周末，我去了公园散步，看到了很多美丽的花朵和鸟儿"
-    text = "我今日去街市買菜，見到一啲好新鮮嘅菜。有條魚好肥美，我即刻買咗。仲有啲蘋果同南瓜，都好靚。不過啲菜價有啲貴，我同檔主傾咗陣，佢畀咗啲折扣。"
-    tts = IndexTTS(cfg_path="checkpoints/config_yue.yaml", 
+    # text = "我今日去街市買菜，見到一啲好新鮮嘅菜。有條魚好肥美，我即刻買咗。仲有啲蘋果同南瓜，都好靚。不過啲菜價有啲貴，我同檔主傾咗陣，佢畀咗啲折扣。"
+    tts = IndexTTS(cfg_path="checkpoints/config.yaml", 
                     model_dir="checkpoints", 
-                    gpt_ckpt="checkpoints_yue_UNALdataset_nopretrain_1013/gpt_freeze_yue_epoch_4.pth",
+                    gpt_ckpt="checkpoints/gpt.pth",
                     
                     # gpt_ckpt="checkpoints_yue_UNALdataset_nopretrain_1008/gpt_freeze_yue_epoch_2.pth",
                     # gpt_ckpt="checkpoints_yue_UNALdataset_nopretrain_811/gpt_freeze_yue_epoch_4.pth",
@@ -2085,15 +2281,16 @@ if __name__ == "__main__":
                     use_cuda_kernel=True)
 
     ### 暂时不需要克隆跨语言
-    prompt_wav="test_data/Donald_Trump.wav"
-    tts.infer_yue(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_trump.wav", verbose=False)
-    prompt_wav="test_data/Andy_Lau_cut6.wav"
-    tts.infer_yue(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_andy.wav", verbose=False)
-    prompt_wav="test_data/jay_zh.wav"
-    tts.infer_yue(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_jay.wav", verbose=False)
-    text = "AI is advancing rapidly"
+    # prompt_wav="test_data/Donald_Trump.wav"
+    # tts.infer_yue(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_trump.wav", verbose=False)
+    # prompt_wav="test_data/Andy_Lau_cut6.wav"
+    # tts.infer_yue(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_andy.wav", verbose=False)
+    # prompt_wav="test_data/jay_zh.wav"
+    # tts.infer_yue(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_jay.wav", verbose=False)
+    # text = "AI is advancing rapidly"
     prompt_wav="test_data/Donald_Trump_cut6.wav"
     tts.infer(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_trump_cn.wav", verbose=False)
+    exit()
     text = "We know technology is advancing quickly, but AI is moving even faster"
     prompt_wav="test_data/jay_zh.wav"
     tts.infer(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_jay_cn.wav", verbose=False)

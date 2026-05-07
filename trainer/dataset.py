@@ -30,6 +30,7 @@ from tqdm import tqdm
 from yue_vocab import yue_symbols
 from japanese_processor import g2p as g2p_ja
 from japanese_processor import ja_symbols
+import epitran
 
 cfg_path = "checkpoints/config.yaml"
 dvae_path = "checkpoints/dvae.pth"
@@ -1298,7 +1299,76 @@ class WeNet_Speech_ZH_dataset(torch.utils.data.Dataset):
         return self.top_n
     
     
+
+
+class UNAL_Malaysia_dataset(torch.utils.data.Dataset):
+    def __init__(self,
+        root_path = "/home/jovyan/work/huangbaixiang/malaysia_data",
+        meta_file = "meta_data.csv",
+        use_crop = True,
+        seed = 91
+    ):
+        from malaya_symbols import malaya_symbols
+        self.root_path = root_path
+        self.meta_file = meta_file
+        self.use_crop = use_crop
+        self.seed = seed
+        
+        self.meta_data = pd.read_csv(os.path.join(root_path, meta_file)).dropna()
+        self.normalizer = TextNormalizer()
+        self.tokenizer = TextTokenizer("checkpoints/bpe_malay.model", self.normalizer)
+        self.melgenerator = MelSpectrogramFeatures()
+        self.epi = epitran.Epitran("msa-Latn")
+        self.special_char = '▁'
     
+    def __len__(self):
+        return len(self.meta_data)
+    
+    def __getitem__(self, index):
+        audio_path = self.meta_data.iloc[index]["file_path"]
+        text_data = self.meta_data.iloc[index]["text"]
+        
+        text_tokens = self.epi.trans_list(text_data)
+        text_tokens = ["MA_"+token for token in text_tokens]
+        # `text_tokens` is a list; replace space-token element-wise
+        text_tokens = [self.special_char if t == "MA_ " else t for t in text_tokens]
+        text_tokens = self.tokenizer.convert_tokens_to_ids(text_tokens)
+        
+        audio_data, audio_sr = torchaudio.load(audio_path)
+        audio_data = audio_data.mean(dim=0, keepdim=True)
+        if audio_sr != 24000:
+            audio_data = torchaudio.transforms.Resample(audio_sr, 24000)(audio_data)
+        raw_mel = self.melgenerator(audio_data).to(device)
+
+        local_random = random.Random(self.seed + index)
+        if self.use_crop:
+            if audio_data.shape[-1] > 24000 * 5 and local_random.random() < 0.9:
+                min_length = audio_data.shape[-1] * 2 // 5
+                max_length = int(audio_data.shape[-1] * 3 / 5)
+                random_length = local_random.randint(min_length, max_length + 1)
+                max_start = audio_data.shape[-1] - random_length
+                random_start = local_random.randint(0, max_start + 1)
+                audio_prompt = audio_data[:, random_start:random_start + random_length]
+            else:
+                audio_prompt = audio_data
+        else:
+            audio_prompt = audio_data
+
+        cond_mel = self.melgenerator(audio_prompt).to(device)
+        
+        return {
+            "origin_text": text_data,
+            "text": text_tokens,
+            "wav": audio_data,
+            "conditioning": cond_mel.squeeze(0),
+            "cond_lens": torch.tensor([cond_mel.shape[-1]], dtype=torch.long),
+            "cond_idxs": torch.tensor([0], dtype=torch.long),  # Assuming single conditioning
+            "wav_lengths": torch.tensor([audio_data.shape[-1]], dtype=torch.long),
+            "text_lengths": torch.tensor([len(text_tokens)], dtype=torch.long),
+            "raw_mel": raw_mel.squeeze(0),
+            "raw_mel_lens": torch.tensor([raw_mel.shape[-1]], dtype=torch.long),
+        }
+
     
 
 def collate_fn(batch):
@@ -1354,6 +1424,22 @@ def collate_fn(batch):
 
 
 
+
+
+if __name__ == "__main__":
+    dataset = UNAL_Malaysia_dataset(
+        root_path = "/home/jovyan/work/huangbaixiang/malaysia_data",
+        meta_file = "meta_data.csv",
+        use_crop = True,
+        seed = 91
+    )
+    print("Dataset length: ", len(dataset))
+    x = dataset[0]
+
+
+
+
+
 # if __name__ == "__main__":
 #     dataset = WeNet_Speech_ZH_dataset(
 #         use_crop = True,
@@ -1380,21 +1466,21 @@ def collate_fn(batch):
 
 
 
-if __name__ == "__main__":
-    dataset = UNAL_Special_dataset_HOHO_V2(
-        root_path="/home/jovyan/work/huangbaixiang/xvideo",
-        # meta_file="json_file_v1_0206_transformed_filtered.json",
-        # prompt_folder = "prompt_seg_v1_0206",
+# if __name__ == "__main__":
+#     dataset = UNAL_Special_dataset_HOHO_V2(
+#         root_path="/home/jovyan/work/huangbaixiang/xvideo",
+#         # meta_file="json_file_v1_0206_transformed_filtered.json",
+#         # prompt_folder = "prompt_seg_v1_0206",
         
-        meta_file="json_file_v1_0304_transformed_filtered.json",
-        prompt_folder = "prompt_seg_v1_0304",
-        use_crop=True,
-        enable_concat_cond=True
-    )
-    print("Dataset length: ", len(dataset))
-    for idx, item in enumerate(dataset):
-        print(idx)
-    import ipdb; ipdb.set_trace()
+#         meta_file="json_file_v1_0304_transformed_filtered.json",
+#         prompt_folder = "prompt_seg_v1_0304",
+#         use_crop=True,
+#         enable_concat_cond=True
+#     )
+#     print("Dataset length: ", len(dataset))
+#     for idx, item in enumerate(dataset):
+#         print(idx)
+#     import ipdb; ipdb.set_trace()
 
 
 # if __name__ == "__main__":
@@ -1412,27 +1498,14 @@ if __name__ == "__main__":
 
 
 # if __name__ == "__main__":
-#     dataset = UNAL_JP_dataset_combined_dataset(
-#         root_path="/home/jovyan/work/huangbaixiang/Japanese_dataset/combined-japanese",
-#         use_crop=True
-#     )
-#     print("Dataset length: ", len(dataset))
-#     x = dataset[0]
-#     import ipdb; ipdb.set_trace()
-
-
-
-
-
-
-# if __name__ == "__main__":
 #     dataset = UNAL_JP_dataset(
 #         root_path="/home/jovyan/work/zhengbolin/Youtube_cantonese_datasets_pipeline/Japanese_Datasets/Tidy_v4",
 #         meta_file="combined_metadata_cleaned_with_speaker_20251117_with_similarity_filtered.csv",
 #         use_crop=True
 #     )
 #     print("Dataset length: ", len(dataset))
-#     # x = dataset[0]
+#     x = dataset[0]
+#     import ipdb; ipdb.set_trace()
 #     subdataset = Subset(dataset, range(17949*4, 17949*4+4))
 #     data_loader = torch.utils.data.DataLoader(
 #         dataset, batch_size=4, collate_fn=collate_fn, shuffle=False,
