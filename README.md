@@ -1,6 +1,8 @@
-# HOTTS Readme
+# HOTTS
 
-### prepare environment
+[中文版](README_zh.md)
+
+### Prepare environment
 
 ```bash
 conda create -n hotts python=3.10 -y
@@ -12,102 +14,92 @@ pip install -e .
 pip install -U "ray[serve]"
 ```
 
-### model download
+### Model download
 
 ```bash
 sh model_download.sh
 ```
 
-### start server
+### Training
+
+Training workflow (`expand_vocab` → `expand_gpt` → train): see [trainer/README.md](trainer/README.md)  
+Chinese version: [trainer/README_zh.md](trainer/README_zh.md)
+
+### Start server
 
 ```bash
 python Ray_server.py --num_replicas=5 \
     --total_num_gpus=1 \
     --max_batch_size=4 \
     --batch_wait_timeout_s=0.05 \
-    --server_port=8888 \
+    --server_port=8888
+```
 
+Or edit and run:
 
-### or edit the details in start_ray_serve.sh
+```bash
 bash start_ray_serve.sh
 ```
 
-#### Configs:
+#### Configs
 
+| args | usage | dtype | default |
+| ---- | ----- | ----- | ------- |
+| num_replicas | model replicas for inference on one server | int | 2 |
+| total_num_gpus | total number of GPUs to use on one server | int | 1 |
+| max_batch_size | max batch size for batching on each replica | int | 8 |
+| batch_wait_timeout_s | seconds to wait for batching | float | 0.05 |
+| server_port | service port | int | 8888 |
+| load-zh-normal | enable custom zh/en service | bool | False |
+| load-zh-stream | enable streaming zh/en service | bool | False |
+| load-yue-normal | enable custom yue service | bool | False |
+| load-yue-stream | enable streaming yue service | bool | False |
 
-| args                 | useage                                          | dtype | default |
-| -------------------- | ----------------------------------------------- | ----- | ------- |
-| num_replcas          | model replicas for inference on one server      | int   | 2       |
-| total_num_gpus       | total number of gpus to use on one server       | int   | 1       |
-| max_batch_size       | max batch size use for batching on each replica | int   | 8       |
-| batch_wait_timeout_s | seconds to wait for batching the data           | float | 0.05    |
-| server_port          | service port number                             | int   | 8888    |
-| load-zh-normal       | use custom service for zh/en model or not       | bool  | False   |
-| load-zh-stream       | use streaming service for zh/en model or not    | bool  | False   |
-| load-yue-normal      | use custom service for yue model or not         | bool  | False   |
-| load-yue-stream      | use streaming service for yue model or not      | bool  | False   |
-
-
-
-
-### api tester
-
-
-
-### Server Runing Situation:
-
-
+### Server access
 
 ### BaseURL: [http://10.233.120.4:8888](http://10.233.120.4:8888)
 
-（集群内部访问地址，建议将后端服务放在集群上调用该模型接口，这样可以省去多模型之间的网络延时。该端口已通过 Service 服务映射到 32201。如果需要代理转发出集群访问，需要自行配置代理转发。）
+Cluster-internal address. Prefer calling this service from within the cluster to avoid cross-model network latency. The port is mapped via Service to 32201. Configure your own proxy if you need access from outside the cluster.
 
-#### Quick Test
+#### Quick test
 
 ```bash
 curl http://10.233.120.4:8888/test_server
 ```
 
-please change the host address and port number according to your configurations.
+Change the host and port to match your setup.
 
-The server will return  {"message":"Connect to Server"} if you can access the server successfully.
+A successful response looks like: `{"message":"Connect to Server"}`.
 
-#### Single Sentence Test
+#### Single sentence test
 
 ```bash
-python test/use_inference_api.py  --server_port=8888 \
+python test/use_inference_api.py --server_port=8888 \
     --text="This is a test for TTS server" \
-    --user_name="chatgpt_man" \
+    --user_name="chatgpt_man"
 ```
 
-- **server_port:** the port service is deployed   
-**text:**   
-**max_batch_size:** max number of batch size use for batching on each replica   
-**batch_wait_timeout_s:** seconds to wait for batching the data
+- **server_port:** deployed service port
+- **text:** input text
+- **user_name:** registered speaker / prompt name under `wavs/`
 
-
-
-#### Concurrent Sentence Test
+#### Concurrent sentence test
 
 ```bash
 python test/run_simultaneous_scripts.py --server_port=8888 \
     --server_addr="localhost"
 ```
 
+#### Register user voice
 
-
-#### Register User Voice
-
-
-
-##### API Details
+##### API details
 
 ```
 /test_server
 Method: GET
 ```
 
-test if the server can be successfully accessed
+Check whether the server is reachable.
 
 ```
 /register_user
@@ -116,7 +108,7 @@ Parameters:
     - "user_name": string
     - "audio_base64": base64
 
-Successful Returns:
+Successful returns:
     - "message": "User registered successfully"
     - "user_name": string
     - "audio_file": string (saved audio file path)
@@ -131,7 +123,8 @@ Parameters:
     - "lang": "EN"/"ZH"/"yue"
     - "user_name": string
 
-Successfully Returns:
+Successful returns:
     - StreamResponse: audio data
 ```
 
+More API docs: [API_REFERENCE.md](API_REFERENCE.md)
