@@ -75,7 +75,7 @@ The server will return  {"message":"Connect to Server"} if you can access the se
 #### Single Sentence Test
 
 ```bash
-python use_inference_api.py  --server_port=8888 \
+python test/use_inference_api.py  --server_port=8888 \
     --text="This is a test for TTS server" \
     --user_name="chatgpt_man" \
 ```
@@ -90,7 +90,7 @@ python use_inference_api.py  --server_port=8888 \
 #### Concurrent Sentence Test
 
 ```bash
-python run_simultaneous_scripts.py --server_port=8888 \
+python test/run_simultaneous_scripts.py --server_port=8888 \
     --server_addr="localhost"
 ```
 

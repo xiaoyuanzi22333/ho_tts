@@ -124,6 +124,6 @@ def run_inference(audio_prompt_path, text, streaming=True):
 
 
 if __name__ == "__main__":
-    audio_prompt = "/test_data/Donald_Trump_cut6.wav"
+    audio_prompt = "/test/test_data/Donald_Trump_cut6.wav"
     text = "On a vibrant spring morning, the adventurous quick brown fox gracefully leaps over the idle lazy dog, basking in the warm sunlight on a picturesque hill surrounded by blooming wildflowers and chirping birds."
     run_inference(audio_prompt, text)

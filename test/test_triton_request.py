@@ -98,7 +98,7 @@ def main():
         return
     
     # 音频提示文件路径列表（字符串列表）
-    audio_prompt_list = ["test_data/Donald_Trump_cut6.wav"]  # 请替换为实际的音频文件路径
+    audio_prompt_list = ["test/test_data/Donald_Trump_cut6.wav"]  # 请替换为实际的音频文件路径
     
     # 要合成的文本
     text_list = ["你好，这是一个测试。", "Hello, this is a test."]

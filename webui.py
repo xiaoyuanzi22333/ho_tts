@@ -48,14 +48,14 @@ tts = HOTTS(model_dir=cmd_args.model_dir, cfg_path=os.path.join(cmd_args.model_d
 os.makedirs("outputs/tasks",exist_ok=True)
 os.makedirs("prompts",exist_ok=True)
 
-with open("tests/cases.jsonl", "r", encoding="utf-8") as f:
+with open("test/tests/cases.jsonl", "r", encoding="utf-8") as f:
     example_cases = []
     for line in f:
         line = line.strip()
         if not line:
             continue
         example = json.loads(line)
-        example_cases.append([os.path.join("tests", example.get("prompt_audio", "sample_prompt.wav")),
+        example_cases.append([os.path.join("test/tests", example.get("prompt_audio", "sample_prompt.wav")),
                               example.get("text"), ["普通推理", "批次推理"][example.get("infer_mode", 0)]])
 
 def gen_single(prompt, text, infer_mode, max_text_tokens_per_sentence=120, sentences_bucket_max_size=4,

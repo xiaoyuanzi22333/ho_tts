@@ -7,7 +7,7 @@ import time
 def simple_streaming_test():
     client = grpcclient.InferenceServerClient(url="localhost:8011")
     
-    audio_prompt = np.array([["/test_data/Donald_Trump_cut6.wav"]], dtype=np.string_)
+    audio_prompt = np.array([["/test/test_data/Donald_Trump_cut6.wav"]], dtype=np.string_)
     text_input = np.array([["Hello, this is a test."]], dtype=np.string_)
     
     inputs = [

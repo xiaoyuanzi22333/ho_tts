@@ -12,16 +12,16 @@ tts = HOTTS(
 
 for i in range(100000):
     text = "啊啊，啊啊啊啊，啊啊"
-    # audio_prompt = "special/special_case.wav"
-    # audio_prompt = "special/mix_short_case.wav"
-    # audio_prompt = "special/normal_case.wav"
-    # audio_prompt = "special/mix_long_case.wav"
+    # audio_prompt = "test/special/special_case.wav"
+    # audio_prompt = "test/special/mix_short_case.wav"
+    # audio_prompt = "test/special/normal_case.wav"
+    # audio_prompt = "test/special/mix_long_case.wav"
 
     audio_prompt_list = [
-        "special/special_case.wav",
-        "special/mix_short_case.wav",
-        "special/normal_case.wav",
-        "special/mix_long_case.wav",
+        "test/special/special_case.wav",
+        "test/special/mix_short_case.wav",
+        "test/special/normal_case.wav",
+        "test/special/mix_long_case.wav",
     ]
 
     for audio_prompt in audio_prompt_list:

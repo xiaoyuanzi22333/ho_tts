@@ -15,18 +15,18 @@ tts = HOTTS(
 if not os.path.exists("ja_output"):
     os.makedirs("ja_output")
     
-# audio_prompt = "test_data/jay_zh.wav"
-# audio_prompt = "test_data/Donald_Trump_cut6.wav"
-audio_prompt = "test_data/Andy_Lau_cut6.wav"
+# audio_prompt = "test/test_data/jay_zh.wav"
+# audio_prompt = "test/test_data/Donald_Trump_cut6.wav"
+audio_prompt = "test/test_data/Andy_Lau_cut6.wav"
 
 audio_prompt_list = [
-    "test_data/jay_zh.wav",
-    "test_data/Donald_Trump_cut6.wav",
-    "test_data/Andy_Lau_cut6.wav",
+    "test/test_data/jay_zh.wav",
+    "test/test_data/Donald_Trump_cut6.wav",
+    "test/test_data/Andy_Lau_cut6.wav",
     
-    "test_data/jay_zh.wav",
-    "test_data/Donald_Trump_cut6.wav",
-    "test_data/Andy_Lau_cut6.wav",
+    "test/test_data/jay_zh.wav",
+    "test/test_data/Donald_Trump_cut6.wav",
+    "test/test_data/Andy_Lau_cut6.wav",
 ]
 
 text_list = [

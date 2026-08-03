@@ -2222,8 +2222,8 @@ if __name__ == "__main__":
         use_cuda_kernel=True)
 
     
-    # prompt_wav="test_data/Andy_Lau_cut6.wav"
-    prompt_wav="test_data/Donald_Trump_cut6.wav"
+    # prompt_wav="test/test_data/Andy_Lau_cut6.wav"
+    prompt_wav="test/test_data/Donald_Trump_cut6.wav"
     # target_text = "Selamat datang ke sesi ujian suara ini."
     # target_text = "Kanak-kanak itu sedang memerhatikan burung-burung yang hinggap di atas dahan pohon mangga."
     target_text = "Sesetengah daripada mereka berasa sangat gembira apabila melihat pelangi yang muncul selepas hujan lebat petang tadi."
@@ -2252,13 +2252,13 @@ if __name__ == "__main__":
     # # text = "唔…嗯…不要…啊，慢一点…嗯嗯，啊…好…好奇怪…啊啊，停…停一下…嗯，啊啊…太…太快了…嗯嗯，啊…"
     # # text = "嗯,啊，不要,啊啊，慢点.嗯嗯，啊！"
     # # prompt_wav="wavs/really_special_sound3.wav"
-    # prompt_wav="special/normal_case.wav"
+    # prompt_wav="test/special/normal_case.wav"
     # tts.infer(audio_prompt=prompt_wav, text=text, output_path="special_sound_normal.wav", verbose=False)
-    # prompt_wav="special/mix_long_case.wav"
+    # prompt_wav="test/special/mix_long_case.wav"
     # tts.infer(audio_prompt=prompt_wav, text=text, output_path="special_sound_mix_long.wav", verbose=False)
-    # prompt_wav="special/mix_short_case.wav"
+    # prompt_wav="test/special/mix_short_case.wav"
     # tts.infer(audio_prompt=prompt_wav, text=text, output_path="special_sound_mix_short.wav", verbose=False)
-    # prompt_wav="special/special_case.wav"
+    # prompt_wav="test/special/special_case.wav"
     # tts.infer(audio_prompt=prompt_wav, text=text, output_path="special_sound_special.wav", verbose=False)
 
     
@@ -2281,20 +2281,20 @@ if __name__ == "__main__":
                     use_cuda_kernel=True)
 
     ### 暂时不需要克隆跨语言
-    # prompt_wav="test_data/Donald_Trump.wav"
+    # prompt_wav="test/test_data/Donald_Trump.wav"
     # tts.infer_yue(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_trump.wav", verbose=False)
-    # prompt_wav="test_data/Andy_Lau_cut6.wav"
+    # prompt_wav="test/test_data/Andy_Lau_cut6.wav"
     # tts.infer_yue(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_andy.wav", verbose=False)
-    # prompt_wav="test_data/jay_zh.wav"
+    # prompt_wav="test/test_data/jay_zh.wav"
     # tts.infer_yue(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_jay.wav", verbose=False)
     # text = "AI is advancing rapidly"
-    prompt_wav="test_data/Donald_Trump_cut6.wav"
+    prompt_wav="test/test_data/Donald_Trump_cut6.wav"
     tts.infer(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_trump_cn.wav", verbose=False)
     exit()
     text = "We know technology is advancing quickly, but AI is moving even faster"
-    prompt_wav="test_data/jay_zh.wav"
+    prompt_wav="test/test_data/jay_zh.wav"
     tts.infer(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_jay_cn.wav", verbose=False)
     text = "Technology is advancing rapidly"
-    prompt_wav="test_data/Andy_Lau_cut6.wav"
+    prompt_wav="test/test_data/Andy_Lau_cut6.wav"
     tts.infer(audio_prompt=prompt_wav, text=text, output_path="gen_yue6_test_andy_cn.wav", verbose=False)
     

@@ -19,7 +19,7 @@ device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cp
 tts = HOTTS(cfg_path="checkpoints/config.yaml", model_dir="checkpoints", is_fp16=True, use_cuda_kernel=True)
 
 params_generation = {
-    "audio_prompt": "test_data/Donald_Trump_cut6.wav",
+    "audio_prompt": "test/test_data/Donald_Trump_cut6.wav",
     "text": "we know technology is advancing quickly, but AI is moving even faster",
     "lang": "EN"
 }

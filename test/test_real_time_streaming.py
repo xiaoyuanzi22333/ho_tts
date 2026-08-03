@@ -39,15 +39,15 @@ async def test_real_time_streaming():
     
     # Test data
     audio_prompts = [
-        "test_data/Andy_Lau_cut6.wav", 
-        "test_data/jay_zh.wav", 
-        "test_data/jay_zh.wav", 
-        "test_data/Andy_Lau_cut6.wav",
+        "test/test_data/Andy_Lau_cut6.wav", 
+        "test/test_data/jay_zh.wav", 
+        "test/test_data/jay_zh.wav", 
+        "test/test_data/Andy_Lau_cut6.wav",
         
-        "test_data/Andy_Lau_cut6.wav", 
-        "test_data/jay_zh.wav", 
-        "test_data/jay_zh.wav", 
-        "test_data/Andy_Lau_cut6.wav"
+        "test/test_data/Andy_Lau_cut6.wav", 
+        "test/test_data/jay_zh.wav", 
+        "test/test_data/jay_zh.wav", 
+        "test/test_data/Andy_Lau_cut6.wav"
     ]
     texts = [
         "一，大家好，我是刘德华，很高兴见到大家！",
