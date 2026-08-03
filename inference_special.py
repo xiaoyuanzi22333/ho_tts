@@ -1,10 +1,10 @@
-from indextts.infer import IndexTTS
+from hotts.infer import HOTTS
 from vae_verify import visualize_mel_comparison_simple
 import torch
 import torchaudio
 from vae_verify import MelSpectrogramFeatures
 
-tts = IndexTTS(
+tts = HOTTS(
     cfg_path="checkpoints/config_hoho.yaml", 
     model_dir="checkpoints", 
     # gpt_ckpt="outputs/checkpoints_hohov2_0115/gpt_freeze_yue_epoch_200.pth",

@@ -1,8 +1,8 @@
-from indextts.infer import IndexTTS
+from hotts.infer import HOTTS
 import os
 
 
-tts = IndexTTS(
+tts = HOTTS(
     cfg_path="checkpoints/config_ja.yaml", 
     model_dir="checkpoints", 
     # gpt_ckpt="outputs/checkpoints_ja_UNALdataset_nopretrain_1121/gpt_freeze_yue_epoch_46.pth",

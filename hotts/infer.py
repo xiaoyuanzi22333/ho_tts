@@ -1,6 +1,6 @@
 import os
 import sys
-sys.path.append("/home/jovyan/work/huangbaixiang/index-tts")
+sys.path.append("/home/jovyan/work/huangbaixiang/hotts")
 import time
 from subprocess import CalledProcessError
 from typing import Dict, List, Tuple
@@ -15,25 +15,25 @@ from tqdm import tqdm
 
 import warnings
 
-from indextts.vqvae.xtts_dvae import DiscreteVAE
+from hotts.vqvae.xtts_dvae import DiscreteVAE
 from trainer.cantonese import g2p, text_normalize
 from trainer.japanese_processor import g2p as g2p_ja
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
 
-from indextts.BigVGAN.models import BigVGAN as Generator
-from indextts.gpt.model import UnifiedVoice
-from indextts.utils.checkpoint import load_checkpoint
-from indextts.utils.feature_extractors import MelSpectrogramFeatures
+from hotts.BigVGAN.models import BigVGAN as Generator
+from hotts.gpt.model import UnifiedVoice
+from hotts.utils.checkpoint import load_checkpoint
+from hotts.utils.feature_extractors import MelSpectrogramFeatures
 
-from indextts.utils.front import TextNormalizer, TextTokenizer
+from hotts.utils.front import TextNormalizer, TextTokenizer
 
 import logging
 logging.getLogger("WeTextProcessing").setLevel(logging.WARNING)
 
 
-class IndexTTS:
+class HOTTS:
     def __init__(
         self, cfg_path="checkpoints/config.yaml", model_dir="checkpoints", gpt_ckpt="checkpoints/gpt.pth", is_fp16=True, device=None, use_cuda_kernel=None,
     ):
@@ -71,7 +71,7 @@ class IndexTTS:
         # Comment-off to load the VQ-VAE model for debugging tokenizer
         #   https://github.com/index-tts/index-tts/issues/34
         #
-        # from indextts.vqvae.xtts_dvae import DiscreteVAE
+        # from hotts.vqvae.xtts_dvae import DiscreteVAE
         self.dvae = DiscreteVAE(**self.cfg.vqvae)
         self.dvae_path = os.path.join(self.model_dir, self.cfg.dvae_checkpoint)
         load_checkpoint(self.dvae, self.dvae_path)
@@ -121,7 +121,7 @@ class IndexTTS:
         if self.use_cuda_kernel:
             # preload the CUDA kernel for BigVGAN
             try:
-                from indextts.BigVGAN.alias_free_activation.cuda import load as anti_alias_activation_loader
+                from hotts.BigVGAN.alias_free_activation.cuda import load as anti_alias_activation_loader
                 anti_alias_activation_cuda = anti_alias_activation_loader.load()
                 print(">> Preload custom CUDA kernel for BigVGAN", anti_alias_activation_cuda)
             except Exception as e:
@@ -996,7 +996,7 @@ class IndexTTS:
     @torch.inference_mode
     def stream_generator(self, audio_prompt, text, lang=None, output_path=None, verbose=False, max_text_tokens_per_sentence=120, **generation_kwargs):
         print("=" * 50)
-        print(">> IndexTTS Stream Generation Started")
+        print(">> HOTTS Stream Generation Started")
         print("=" * 50)
         stream_generate_start = time.perf_counter()
         if verbose:
@@ -1324,7 +1324,7 @@ class IndexTTS:
     def stream_generator_batch(self, audio_prompt_list, text_list, lang_list, max_text_tokens_per_sentence=120, verbose=False, **generation_kwargs):
         if verbose:
             print("=" * 50)
-            print(">> IndexTTS Stream Generation Started")
+            print(">> HOTTS Stream Generation Started")
             print("=" * 50)
         
         # 如果参考音频改变了，才需要重新生成 cond_mel, 提升速度
@@ -2214,7 +2214,7 @@ class IndexTTS:
     
 
 if __name__ == "__main__":
-    tts = IndexTTS(
+    tts = HOTTS(
         cfg_path="checkpoints/config_malay.yaml", 
         model_dir="checkpoints", 
         gpt_ckpt="outputs/checkpoints_Malaya_0420/gpt_freeze_yue_epoch_20.pth",
@@ -2240,7 +2240,7 @@ if __name__ == "__main__":
     
     exit()
     
-    # tts = IndexTTS(
+    # tts = HOTTS(
     #     cfg_path="checkpoints/config_yue.yaml", 
     #     model_dir="checkpoints", 
     #     gpt_ckpt="checkpoints/gpt_tuned_yue.pth",
@@ -2269,7 +2269,7 @@ if __name__ == "__main__":
     # text = "喺呢個陽光明媚嘅周末"
     # text = "在一个阳光明媚的周末，我去了公园散步，看到了很多美丽的花朵和鸟儿"
     # text = "我今日去街市買菜，見到一啲好新鮮嘅菜。有條魚好肥美，我即刻買咗。仲有啲蘋果同南瓜，都好靚。不過啲菜價有啲貴，我同檔主傾咗陣，佢畀咗啲折扣。"
-    tts = IndexTTS(cfg_path="checkpoints/config.yaml", 
+    tts = HOTTS(cfg_path="checkpoints/config.yaml", 
                     model_dir="checkpoints", 
                     gpt_ckpt="checkpoints/gpt.pth",
                     

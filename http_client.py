@@ -21,7 +21,7 @@ def run_inference(audio_prompt_path, text, streaming=False):
         if streaming:
             # 流式模式：处理流式响应
             chunk_index = 0
-            for response in client.infer_stream(model_name="indextts", inputs=inputs, outputs=outputs):
+            for response in client.infer_stream(model_name="hotts", inputs=inputs, outputs=outputs):
                 if response.is_final_response():
                     print("Streaming complete")
                     break
@@ -31,7 +31,7 @@ def run_inference(audio_prompt_path, text, streaming=False):
                 chunk_index += 1
         else:
             # 非流式模式
-            results = client.infer(model_name="indextts", inputs=inputs, outputs=outputs)
+            results = client.infer(model_name="hotts", inputs=inputs, outputs=outputs)
             audio_output = results.as_numpy("audio_output")
             sf.write("output.wav", audio_output, 24000)
             print("Inference successful, output saved to output.wav")

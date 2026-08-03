@@ -174,7 +174,7 @@ async def test_model_independence():
 
 async def main():
     """主函数"""
-    print("=== IndexTTS Worker模型独立性测试 ===")
+    print("=== HOTTS Worker模型独立性测试 ===")
     print("此脚本将验证每个worker都有独立的模型实例")
     print()
     

@@ -1,5 +1,5 @@
 import torch
-from indextts.gpt.model import UnifiedVoice
+from hotts.gpt.model import UnifiedVoice
 from omegaconf import OmegaConf
 
 cfg_path = "checkpoints/config.yaml"

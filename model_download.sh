@@ -1,3 +1,1 @@
-huggingface-cli download IndexTeam/IndexTTS-1.5 \
-  config.yaml bigvgan_discriminator.pth bigvgan_generator.pth bpe.model dvae.pth gpt.pth unigram_12000.vocab \
-  --local-dir checkpoints
+HF_TOKEN="${HF_TOKEN:?Set HF_TOKEN env var}" hf download XiaoYuanZzz/IndexTTS_postrain --local-dir checkpoints

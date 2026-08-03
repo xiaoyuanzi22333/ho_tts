@@ -53,7 +53,7 @@ def run_inference(audio_prompt_path, text, streaming=True):
     
     if not streaming:
         # 非流式单个推理没有任何问题现在
-        results = client.infer(model_name="indextts", inputs=inputs, outputs=outputs)
+        results = client.infer(model_name="hotts", inputs=inputs, outputs=outputs)
         audio_output = results.as_numpy("audio_output")
         sf.write("output.wav", audio_output[0], 24000)
         print("Inference successful, output saved to output.wav")
@@ -62,7 +62,7 @@ def run_inference(audio_prompt_path, text, streaming=True):
         request_id = str(uuid.uuid4())
         user_data.record_start_time()
         client.start_stream(callback=functools.partial(callback, user_data))
-        result = client.async_stream_infer(model_name="indextts", inputs=inputs, outputs=outputs, request_id=request_id)
+        result = client.async_stream_infer(model_name="hotts", inputs=inputs, outputs=outputs, request_id=request_id)
         audios = []
         chunk_count = 0
         while True:

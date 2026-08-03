@@ -8,5 +8,5 @@ accelerate launch --config_file trainer/single_accelerate_config.yaml trainer/tu
     --num_workers 4 \
     --prefetch_factor 4 \
     --save_checkpoint "outputs/checkpoints_MinNan_0204" \
-    --log_dir "outputs/logs_MinNan_indextts_0204" \
+    --log_dir "outputs/logs_MinNan_hotts_0204" \
     --enable_logging

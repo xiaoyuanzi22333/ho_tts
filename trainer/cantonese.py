@@ -12,7 +12,7 @@ import os
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-from indextts.utils.feature_extractors import MelSpectrogramFeatures
+from hotts.utils.feature_extractors import MelSpectrogramFeatures
 from zh_normalization.text_normlization import TextNormalizer
 
 normalizer = lambda x: cn2an.transform(x, "an2cn")

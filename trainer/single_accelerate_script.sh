@@ -13,6 +13,6 @@ accelerate launch --config_file trainer/single_accelerate_config.yaml trainer/tr
     --dvae_path "checkpoints/dvae.pth" \
     --gpt_checkpoint "checkpoints/gpt_malay.pth" \
     --save_checkpoint "outputs/checkpoints_Malaya_0420" \
-    --log_dir "outputs/logs_Malaya_indextts_0420" \
+    --log_dir "outputs/logs_Malaya_hotts_0420" \
     --enable_logging
 # done

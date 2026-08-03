@@ -25,7 +25,7 @@ def simple_streaming_test():
     # 使用非流式推理作为对比
     print("Testing non-streaming inference first...")
     try:
-        results = client.infer(model_name="indextts", inputs=inputs, outputs=outputs)
+        results = client.infer(model_name="hotts", inputs=inputs, outputs=outputs)
         audio_output = results.as_numpy("audio_output")
         print(f"Non-streaming result shape: {audio_output.shape}")
         sf.write("output_non_streaming.wav", audio_output[0], 24000)
@@ -51,7 +51,7 @@ def simple_streaming_test():
     
     try:
         client.start_stream(callback=callback)
-        client.async_stream_infer(model_name="indextts", inputs=inputs, outputs=outputs)
+        client.async_stream_infer(model_name="hotts", inputs=inputs, outputs=outputs)
         
         # 等待结果
         timeout = 60  # 增加超时时间

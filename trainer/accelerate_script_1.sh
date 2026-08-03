@@ -12,5 +12,5 @@ accelerate launch \
     --dvae_path "checkpoints/dvae.pth" \
     --gpt_checkpoint "checkpoints/gpt_yue.pth" \
     --save_checkpoint "checkpoints_yue_UNALdataset_nopretrain_811" \
-    --log_dir "logs_yue_indextts_UNALdataset_nopretrain_811" \
+    --log_dir "logs_yue_hotts_UNALdataset_nopretrain_811" \
     --enable_logging+

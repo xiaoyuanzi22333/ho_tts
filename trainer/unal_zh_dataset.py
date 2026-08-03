@@ -3,7 +3,7 @@ import json
 import sys
 import os
 
-from indextts.gpt.model import UnifiedVoice
+from hotts.gpt.model import UnifiedVoice
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 # print(sys.path)
@@ -16,8 +16,8 @@ import torch.utils.data.dataset
 import torchaudio
 import librosa
 import torch.nn as nn
-from indextts.utils.feature_extractors import MelSpectrogramFeatures
-from indextts.utils.front import TextNormalizer, TextTokenizer
+from hotts.utils.feature_extractors import MelSpectrogramFeatures
+from hotts.utils.front import TextNormalizer, TextTokenizer
 
 import ToJyutping
 import re
@@ -39,7 +39,7 @@ device = "cuda" if torch.cuda.is_available() else "cpu"
 
 def custom_text_codes_generation(text: str):
     """Generate text codes from a given text."""
-    # tts = IndexTTS(cfg_path="checkpoints/config.yaml", model_dir="checkpoints", is_fp16=True, use_cuda_kernel=True)
+    # tts = HOTTS(cfg_path="checkpoints/config.yaml", model_dir="checkpoints", is_fp16=True, use_cuda_kernel=True)
     normalizer = TextNormalizer()
     normalizer.load()
     tokenizer = TextTokenizer("checkpoints/bpe_seperate.model", normalizer)
@@ -121,7 +121,7 @@ def emilia_en_filter_formatter(root_path="/home/jovyan/work/huangbaixiang/Emilia
     return items
 
 
-class zoeng_indextts_dataset(torch.utils.data.Dataset):
+class zoeng_hotts_dataset(torch.utils.data.Dataset):
     
     def __init__(self, root_path="/home/jovyan/work/huangbaixiang/zoengjyutgaai/raw_data"):
         self.normalizer = TextNormalizer()
@@ -221,7 +221,7 @@ class zoeng_indextts_dataset(torch.utils.data.Dataset):
 
 
 if __name__ == "__main__":
-    dataset = zoeng_indextts_dataset()
+    dataset = zoeng_hotts_dataset()
     print("Dataset length: ", len(dataset))
     
     print(dataset[0])
@@ -240,7 +240,7 @@ if __name__ == "__main__":
     # or padding in the collate_fn
         
         
-    # dataset = zoeng_indextts_dataset()
+    # dataset = zoeng_hotts_dataset()
     # print(len(dataset))
     # print(dataset[0]['text'])
     # import ipdb

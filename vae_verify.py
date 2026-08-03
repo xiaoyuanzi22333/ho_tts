@@ -1,7 +1,7 @@
 import torch
-from indextts.vqvae.xtts_dvae import DiscreteVAE
+from hotts.vqvae.xtts_dvae import DiscreteVAE
 from omegaconf import OmegaConf
-from indextts.BigVGAN.models import BigVGAN as Generator
+from hotts.BigVGAN.models import BigVGAN as Generator
 from torch import nn
 import torchaudio
 from torchaudio.prototype.pipelines import HIFIGAN_VOCODER_V3_LJSPEECH as bundle

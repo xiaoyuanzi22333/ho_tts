@@ -6,8 +6,8 @@
 import torch
 import os
 from omegaconf import OmegaConf
-from indextts.gpt.model import UnifiedVoice
-from indextts.utils.checkpoint import load_checkpoint
+from hotts.gpt.model import UnifiedVoice
+from hotts.utils.checkpoint import load_checkpoint
 
 
 def check_model_stability(model_path, config_path="checkpoints/config_yue.yaml"):

@@ -28,7 +28,7 @@ RUN pip install \
     pypinyin==0.50.0 \
     soundfile==0.12.1 \
     ToJyutping
-COPY . /index-tts
-RUN pip install -e /index-tts
+COPY . /hotts
+RUN pip install -e /hotts
 WORKDIR /models
 CMD ["tritonserver", "--model-repository=/models"]

@@ -10,12 +10,12 @@ if  platform.system() != "Darwin":
         from torch.utils import cpp_extension
         if cpp_extension.CUDA_HOME is not None:
             anti_alias_activation_cuda_ext = cpp_extension.CUDAExtension(
-                name="indextts.BigVGAN.alias_free_activation.cuda.anti_alias_activation_cuda",
+                name="hotts.BigVGAN.alias_free_activation.cuda.anti_alias_activation_cuda",
                 sources=[
-                    "indextts/BigVGAN/alias_free_activation/cuda/anti_alias_activation.cpp",
-                    "indextts/BigVGAN/alias_free_activation/cuda/anti_alias_activation_cuda.cu",
+                    "hotts/BigVGAN/alias_free_activation/cuda/anti_alias_activation.cpp",
+                    "hotts/BigVGAN/alias_free_activation/cuda/anti_alias_activation_cuda.cu",
                 ],
-                include_dirs=["indextts/BigVGAN/alias_free_activation/cuda"],
+                include_dirs=["hotts/BigVGAN/alias_free_activation/cuda"],
                 extra_compile_args={
                     "cxx": ["-O3"],
                     "nvcc": [
@@ -34,14 +34,14 @@ if  platform.system() != "Darwin":
         print("PyTorch is not installed. Skipping torch extension.")
 
 setup(
-    name="indextts",
+    name="hotts",
     version="0.1.4",
-    author="Index SpeechTeam",
+    author="HOTTS Team",
     author_email="xuanwu@bilibili.com",
     long_description=open("README.md", encoding="utf8").read(),
     long_description_content_type="text/markdown",
     description="An Industrial-Level Controllable and Efficient Zero-Shot Text-To-Speech System",
-    url="https://github.com/index-tts/index-tts",
+    url="https://github.com/hotts/hotts",
     packages=find_packages(),
     include_package_data=True,
     install_requires=[
@@ -65,7 +65,7 @@ setup(
     cmdclass={"build_ext": cpp_extension.BuildExtension} if anti_alias_activation_cuda_ext else {},
     entry_points={
         "console_scripts": [
-            "indextts = indextts.cli:main",
+            "hotts = hotts.cli:main",
         ]
     },
     license="Apache-2.0",

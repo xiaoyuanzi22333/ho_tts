@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request, Body
 from starlette.requests import Request
 from starlette.responses import StreamingResponse
 from pydantic import BaseModel
-from indextts.infer import IndexTTS
+from hotts.infer import HOTTS
 import time
 import argparse
 
@@ -75,7 +75,7 @@ class TTSServe:
         try:
             # 常规语言模型
             if LOAD_ZH_NORMAL:# 中文
-                self.tts_normal = IndexTTS(
+                self.tts_normal = HOTTS(
                     cfg_path="checkpoints/config.yaml",
                     model_dir="checkpoints",
                     gpt_ckpt="checkpoints/gpt.pth",
@@ -86,7 +86,7 @@ class TTSServe:
                 self.tts_normal = None
                 
             if LOAD_YUE_NORMAL: # 粤语
-                self.tts_yue = IndexTTS(
+                self.tts_yue = HOTTS(
                     cfg_path="checkpoints/config_yue.yaml",
                     model_dir="checkpoints",
                     gpt_ckpt="checkpoints/gpt_tuned_yue.pth",
@@ -97,7 +97,7 @@ class TTSServe:
                 self.tts_yue = None
                 
             if LOAD_JA_NORMAL: # 日语
-                self.tts_ja = IndexTTS(
+                self.tts_ja = HOTTS(
                     cfg_path="checkpoints/config_ja.yaml",
                     model_dir="checkpoints",
                     gpt_ckpt="checkpoints/gpt_tuned_ja.pth",
@@ -108,7 +108,7 @@ class TTSServe:
                 self.tts_ja = None
             
             if LOAD_MALAY_NORMAL: # 马来语
-                self.tts_malay = IndexTTS(
+                self.tts_malay = HOTTS(
                     cfg_path="checkpoints/config_malay.yaml",
                     model_dir="checkpoints",
                     gpt_ckpt="checkpoints/gpt_tuned_malay.pth",
@@ -120,7 +120,7 @@ class TTSServe:
             
             # 流式语言模型
             if LOAD_ZH_STREAM: # 中文流式
-                self.tts_normal_stream = IndexTTS(
+                self.tts_normal_stream = HOTTS(
                     cfg_path="checkpoints/config.yaml",
                     model_dir="checkpoints",
                     gpt_ckpt="checkpoints/gpt.pth",
@@ -130,7 +130,7 @@ class TTSServe:
             else:
                 self.tts_normal_stream = None
             if LOAD_YUE_STREAM: # 粤语流式
-                self.tts_yue_stream = IndexTTS(
+                self.tts_yue_stream = HOTTS(
                     cfg_path="checkpoints/config_yue.yaml",
                     model_dir="checkpoints",
                     gpt_ckpt="checkpoints/gpt_tuned_yue.pth",
@@ -141,7 +141,7 @@ class TTSServe:
                 self.tts_yue_stream = None
             
             if LOAD_JA_STREAM: # 日语流式
-                self.tts_ja_stream = IndexTTS(
+                self.tts_ja_stream = HOTTS(
                     cfg_path="checkpoints/config_ja.yaml",
                     model_dir="checkpoints",
                     gpt_ckpt="checkpoints/gpt_tuned_ja.pth",
@@ -151,9 +151,9 @@ class TTSServe:
             else:
                 self.tts_ja_stream = None
             
-            print("IndexTTS model loaded successfully")
+            print("HOTTS model loaded successfully")
         except Exception as e:
-            print(f"Failed to load IndexTTS: {str(e)}")
+            print(f"Failed to load HOTTS: {str(e)}")
             raise
         self.pre_hot()
 

@@ -1,7 +1,7 @@
 import torch
 from accelerate import Accelerator
 import shutil
-from indextts.utils.checkpoint import load_checkpoint
+from hotts.utils.checkpoint import load_checkpoint
 torch.multiprocessing.set_start_method('spawn', force=True)
 import sys
 import os
@@ -10,7 +10,7 @@ import argparse
 from torch.utils.tensorboard import SummaryWriter
 import logging
 logging.basicConfig(level=logging.WARNING)
-from indextts.gpt.model import UnifiedVoice
+from hotts.gpt.model import UnifiedVoice
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '.')))
@@ -19,16 +19,16 @@ from omegaconf import OmegaConf
 import time
 
 import torchaudio
-from indextts.infer import IndexTTS
-from indextts.utils.front import TextNormalizer, TextTokenizer
-from indextts.vqvae.xtts_dvae import DiscreteVAE, dvae_wav_to_mel
-from indextts.utils.feature_extractors import MelSpectrogramFeatures
+from hotts.infer import HOTTS
+from hotts.utils.front import TextNormalizer, TextTokenizer
+from hotts.vqvae.xtts_dvae import DiscreteVAE, dvae_wav_to_mel
+from hotts.utils.feature_extractors import MelSpectrogramFeatures
 import ToJyutping
 import re
 # from cantonese import g2p, text_normalize
 from tqdm import tqdm
 
-from dataset import Emilia_indextts_dataset, UNAL_JP_dataset_ASMR_archive, UNAL_JP_dataset_combined_dataset, UNAL_MINNAN_dataset, UNAL_Special_dataset_HOHO, UNAL_Special_dataset_HOHO_V2, UNAL_yue_dataset_V2, zoeng_indextts_dataset, UNAL_JP_dataset, collate_fn
+from dataset import Emilia_hotts_dataset, UNAL_JP_dataset_ASMR_archive, UNAL_JP_dataset_combined_dataset, UNAL_MINNAN_dataset, UNAL_Special_dataset_HOHO, UNAL_Special_dataset_HOHO_V2, UNAL_yue_dataset_V2, zoeng_hotts_dataset, UNAL_JP_dataset, collate_fn
 
 
 
@@ -78,7 +78,7 @@ class AudioFeatureExtractor:
 
    
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description='Train IndexTTS model')
+    parser = argparse.ArgumentParser(description='Train HOTTS model')
     parser.add_argument('--epochs', type=int, default=200, help='Number of training epochs')
     parser.add_argument('--scheduler_step', type=int, default=40, help='Scheduler size')
     parser.add_argument('--scheduler_gamma', type=float, default=0.2, help='Scheduler gamma')
@@ -92,14 +92,14 @@ if __name__ == "__main__":
     parser.add_argument('--gpt_checkpoint', type=str, default="checkpoints/gpt.pth", help='Path to GPT checkpoint')
     
     parser.add_argument('--dvae_path', type=str, default="checkpoints/dvae.pth", help='Path to DVAE checkpoint')
-    parser.add_argument('--log_dir', type=str, default="logs_yue_indextts", help='Directory for tensorboard logs')
+    parser.add_argument('--log_dir', type=str, default="logs_yue_hotts", help='Directory for tensorboard logs')
     parser.add_argument('--num_workers', type=int, default=8, help='Number of data loader workers')
     parser.add_argument('--prefetch_factor', type=int, default=8, help='Data loader prefetch factor')
     args = parser.parse_args()
     
     # 打印训练参数
     print("=" * 30)
-    print("IndexTTS 训练参数配置")
+    print("HOTTS 训练参数配置")
     print("=" * 30)
     print(f"训练轮数 (epochs): {args.epochs}")
     print(f"批次大小 (batch_size): {args.batch_size}")

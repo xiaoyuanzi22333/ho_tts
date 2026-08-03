@@ -1,7 +1,7 @@
 import torch
 from accelerate import Accelerator
 import shutil
-from indextts.utils.checkpoint import load_checkpoint
+from hotts.utils.checkpoint import load_checkpoint
 torch.multiprocessing.set_start_method('spawn', force=True)
 import sys
 import os
@@ -10,7 +10,7 @@ import argparse
 from torch.utils.tensorboard import SummaryWriter
 import logging
 logging.basicConfig(level=logging.WARNING)
-from indextts.gpt.model import UnifiedVoice
+from hotts.gpt.model import UnifiedVoice
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '.')))
@@ -19,16 +19,16 @@ from omegaconf import OmegaConf
 import time
 
 import torchaudio
-from indextts.infer import IndexTTS
-from indextts.utils.front import TextNormalizer, TextTokenizer
-from indextts.vqvae.xtts_dvae import DiscreteVAE, dvae_wav_to_mel
-from indextts.utils.feature_extractors import MelSpectrogramFeatures
+from hotts.infer import HOTTS
+from hotts.utils.front import TextNormalizer, TextTokenizer
+from hotts.vqvae.xtts_dvae import DiscreteVAE, dvae_wav_to_mel
+from hotts.utils.feature_extractors import MelSpectrogramFeatures
 import ToJyutping
 import re
 # from cantonese import g2p, text_normalize
 from tqdm import tqdm
 
-from dataset import Emilia_indextts_dataset, UNAL_JP_dataset_ASMR_archive, UNAL_JP_dataset_combined_dataset, UNAL_MINNAN_dataset, UNAL_Special_dataset_HOHO, UNAL_Special_dataset_HOHO_V2, UNAL_yue_dataset_V2, WeNet_Speech_ZH_dataset, zoeng_indextts_dataset, UNAL_JP_dataset, collate_fn
+from dataset import Emilia_hotts_dataset, UNAL_JP_dataset_ASMR_archive, UNAL_JP_dataset_combined_dataset, UNAL_MINNAN_dataset, UNAL_Special_dataset_HOHO, UNAL_Special_dataset_HOHO_V2, UNAL_yue_dataset_V2, WeNet_Speech_ZH_dataset, zoeng_hotts_dataset, UNAL_JP_dataset, collate_fn
 from peft import LoraConfig, get_peft_model
 from transformers.models.gpt2.modeling_gpt2 import GPT2Model
 

@@ -188,7 +188,7 @@ async def test_sequential_vs_concurrent():
 
 async def main():
     """主函数"""
-    print("=== IndexTTS 多Worker测试脚本 ===")
+    print("=== HOTTS 多Worker测试脚本 ===")
     print("此脚本将测试多worker的并行处理能力")
     print()
     

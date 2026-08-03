@@ -9,6 +9,6 @@ python trainer/train_script.py \
     --dvae_path "checkpoints/dvae.pth" \
     --gpt_checkpoint "checkpoints/gpt_yue.pth" \
     --save_checkpoint "checkpoints_yue_zoeng_nopretrain_903" \
-    --log_dir "logs_yue_indextts_zoeng_nopretrain_903" \
+    --log_dir "logs_yue_hotts_zoeng_nopretrain_903" \
     --dataset_name "zoeng" \
     --enable_logging

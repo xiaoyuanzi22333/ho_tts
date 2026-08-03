@@ -10,12 +10,12 @@ from pydantic import BaseModel
 import numpy as np
 from uuid import uuid4
 import base64
-from indextts.infer import IndexTTS
+from hotts.infer import HOTTS
 
 app = FastAPI()
 
 device = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
-tts = IndexTTS(cfg_path="checkpoints/config.yaml", model_dir="checkpoints", is_fp16=True, use_cuda_kernel=True)
+tts = HOTTS(cfg_path="checkpoints/config.yaml", model_dir="checkpoints", is_fp16=True, use_cuda_kernel=True)
 
 
 class TTSRequest(BaseModel):

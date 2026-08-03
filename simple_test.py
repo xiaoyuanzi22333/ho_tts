@@ -11,7 +11,7 @@ def test_triton_connection():
         print(f"健康检查状态码: {health_response.status_code}")
         
         # 获取模型信息
-        model_response = requests.get("http://localhost:8000/v2/models/indextts")
+        model_response = requests.get("http://localhost:8000/v2/models/hotts")
         print(f"模型信息状态码: {model_response.status_code}")
         
         if model_response.status_code == 200:
@@ -81,7 +81,7 @@ def send_test_request(request_data):
     """发送测试请求"""
     try:
         response = requests.post(
-            "http://localhost:8000/v2/models/indextts/infer",
+            "http://localhost:8000/v2/models/hotts/infer",
             json=request_data,
             headers={"Content-Type": "application/json"}
         )
@@ -112,7 +112,7 @@ def send_test_request(request_data):
         return None
 
 def main():
-    print("=== IndexTTS Triton 简单测试 ===\n")
+    print("=== HOTTS Triton 简单测试 ===\n")
     
     # 1. 测试连接
     print("1. 测试服务器连接...")

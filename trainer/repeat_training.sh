@@ -26,7 +26,7 @@ for i in $(seq 1 ${NUM_RUNS}); do
         --dvae_path "checkpoints/dvae.pth" \
         --gpt_checkpoint "checkpoints/gpt_hoho.pth" \
         --save_checkpoint "outputs/checkpoints_hoho_0107" \
-        --log_dir "outputs/logs_hoho_indextts_0107" \
+        --log_dir "outputs/logs_hoho_hotts_0107" \
         --enable_logging
     
     EXIT_CODE=$?

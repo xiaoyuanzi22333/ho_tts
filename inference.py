@@ -1,6 +1,6 @@
-from indextts.infer import IndexTTS
+from hotts.infer import HOTTS
 
-tts = IndexTTS(
+tts = HOTTS(
     cfg_path="checkpoints/config_hoho.yaml", 
     model_dir="checkpoints", 
     gpt_ckpt="outputs/checkpoints_hohov2_0306/gpt_freeze_yue_epoch_400.pth",

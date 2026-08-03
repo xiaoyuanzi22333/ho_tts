@@ -1,6 +1,6 @@
 import torch
 import shutil
-from indextts.utils.checkpoint import load_checkpoint
+from hotts.utils.checkpoint import load_checkpoint
 torch.multiprocessing.set_start_method('spawn', force=True)
 import sys
 import os
@@ -8,7 +8,7 @@ import ipdb
 from torch.utils.tensorboard import SummaryWriter
 import logging
 logging.basicConfig(level=logging.WARNING)
-from indextts.gpt.model import UnifiedVoice
+from hotts.gpt.model import UnifiedVoice
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '.')))
@@ -17,16 +17,16 @@ from omegaconf import OmegaConf
 import time
 
 import torchaudio
-from indextts.infer import IndexTTS
-from indextts.utils.front import TextNormalizer, TextTokenizer
-from indextts.vqvae.xtts_dvae import DiscreteVAE, dvae_wav_to_mel
-from indextts.utils.feature_extractors import MelSpectrogramFeatures
+from hotts.infer import HOTTS
+from hotts.utils.front import TextNormalizer, TextTokenizer
+from hotts.vqvae.xtts_dvae import DiscreteVAE, dvae_wav_to_mel
+from hotts.utils.feature_extractors import MelSpectrogramFeatures
 import ToJyutping
 import re
 # from cantonese import g2p, text_normalize
 from tqdm import tqdm
 
-from dataset import Emilia_indextts_dataset, UNAL_zh_dataset, zoeng_indextts_dataset, collate_fn
+from dataset import Emilia_hotts_dataset, UNAL_zh_dataset, zoeng_hotts_dataset, collate_fn
 import argparse
 
 cfg_path = "checkpoints/config.yaml"
@@ -105,9 +105,9 @@ if __name__ == "__main__":
         dataset = UNAL_zh_dataset(UNAL_zh_root_path)
     elif args.language == "en":
         Emilia_root = "/home/jovyan/work/huangbaixiang/Emilia_dataset/output0_good_sample.csv"
-        dataset = Emilia_indextts_dataset(Emilia_root)
+        dataset = Emilia_hotts_dataset(Emilia_root)
     elif args.language == "yue":
-        dataset = zoeng_indextts_dataset()
+        dataset = zoeng_hotts_dataset()
         
     print("Dataset length: ", len(dataset))
     
@@ -119,7 +119,7 @@ if __name__ == "__main__":
     date = time.strftime("%Y-%m-%d_%H-%M-%S", time.localtime())
 
     if args.enable_logging:
-        writer = SummaryWriter(log_dir=f"logs_{args.language}_indextts/{date}")
+        writer = SummaryWriter(log_dir=f"logs_{args.language}_hotts/{date}")
     else:
         writer = None
         

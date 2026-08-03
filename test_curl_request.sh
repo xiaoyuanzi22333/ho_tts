@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# IndexTTS Triton 推理请求示例
+# HOTTS Triton 推理请求示例
 
-echo "=== IndexTTS Triton 推理请求示例 ==="
+echo "=== HOTTS Triton 推理请求示例 ==="
 
 # 检查服务器状态
 echo "1. 检查服务器状态..."
@@ -58,7 +58,7 @@ echo "✓ 请求 JSON 已创建: request.json"
 
 # 发送推理请求
 echo "3. 发送推理请求..."
-curl -X POST http://localhost:8000/v2/models/indextts/infer \
+curl -X POST http://localhost:8000/v2/models/hotts/infer \
   -H "Content-Type: application/json" \
   -d @request.json \
   -o response.json

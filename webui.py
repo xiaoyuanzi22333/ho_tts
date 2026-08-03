@@ -10,10 +10,10 @@ warnings.filterwarnings("ignore", category=UserWarning)
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(current_dir)
-sys.path.append(os.path.join(current_dir, "indextts"))
+sys.path.append(os.path.join(current_dir, "hotts"))
 
 import argparse
-parser = argparse.ArgumentParser(description="IndexTTS WebUI")
+parser = argparse.ArgumentParser(description="HOTTS WebUI")
 parser.add_argument("--verbose", action="store_true", default=False, help="Enable verbose mode")
 parser.add_argument("--port", type=int, default=7860, help="Port to run the web UI on")
 parser.add_argument("--host", type=str, default="127.0.0.1", help="Host to run the web UI on")
@@ -37,12 +37,12 @@ for file in [
 
 import gradio as gr
 
-from indextts.infer import IndexTTS
+from hotts.infer import HOTTS
 from tools.i18n.i18n import I18nAuto
 
 i18n = I18nAuto(language="zh_CN")
 MODE = 'local'
-tts = IndexTTS(model_dir=cmd_args.model_dir, cfg_path=os.path.join(cmd_args.model_dir, "config.yaml"),)
+tts = HOTTS(model_dir=cmd_args.model_dir, cfg_path=os.path.join(cmd_args.model_dir, "config.yaml"),)
 
 
 os.makedirs("outputs/tasks",exist_ok=True)
@@ -95,10 +95,10 @@ def update_prompt_audio():
     update_button = gr.update(interactive=True)
     return update_button
 
-with gr.Blocks(title="IndexTTS Demo") as demo:
+with gr.Blocks(title="HOTTS Demo") as demo:
     mutex = threading.Lock()
     gr.HTML('''
-    <h2><center>IndexTTS: An Industrial-Level Controllable and Efficient Zero-Shot Text-To-Speech System</h2>
+    <h2><center>HOTTS: An Industrial-Level Controllable and Efficient Zero-Shot Text-To-Speech System</h2>
     <h2><center>(一款工业级可控且高效的零样本文本转语音系统)</h2>
 <p align="center">
 <a href='https://arxiv.org/abs/2502.05512'><img src='https://img.shields.io/badge/ArXiv-2502.05512-red'></a>

@@ -45,7 +45,7 @@ def send_request(request_data, server_url="http://localhost:8000"):
     """
     发送推理请求到 Triton 服务器
     """
-    url = f"{server_url}/v2/models/indextts/infer"
+    url = f"{server_url}/v2/models/hotts/infer"
     headers = {"Content-Type": "application/json"}
     
     try:
@@ -83,7 +83,7 @@ def save_audio_output(response_data, output_path="output.wav"):
 
 def main():
     # 示例用法
-    print("=== IndexTTS Triton 推理测试 ===")
+    print("=== HOTTS Triton 推理测试 ===")
     
     # 检查服务器状态
     try:

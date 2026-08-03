@@ -1,8 +1,8 @@
-# Index TTS Server API Reference
+# HOTTS Server API Reference
 
 ## 概述
 
-Index TTS Server 是一个基于 Ray Serve 的文本转语音（TTS）服务，支持中文、英文和粤语的语音合成。服务提供了普通推理和流式推理两种模式。
+HOTTS Server 是一个基于 Ray Serve 的文本转语音（TTS）服务，支持中文、英文和粤语的语音合成。服务提供了普通推理和流式推理两种模式。
 
 ## 服务配置
 

@@ -19,8 +19,8 @@ import torch.utils.data.dataset
 import torchaudio
 import librosa
 import torch.nn as nn
-from indextts.utils.feature_extractors import MelSpectrogramFeatures
-from indextts.utils.front import TextNormalizer, TextTokenizer
+from hotts.utils.feature_extractors import MelSpectrogramFeatures
+from hotts.utils.front import TextNormalizer, TextTokenizer
 
 import ToJyutping
 import re
@@ -63,7 +63,7 @@ def merge_paths(path1, path2):
 
 def custom_text_codes_generation(text: str, tokenizer: TextTokenizer):
     """Generate text codes from a given text."""
-    # tts = IndexTTS(cfg_path="checkpoints/config.yaml", model_dir="checkpoints", is_fp16=True, use_cuda_kernel=True)
+    # tts = HOTTS(cfg_path="checkpoints/config.yaml", model_dir="checkpoints", is_fp16=True, use_cuda_kernel=True)
     text_tokens_list = tokenizer.tokenize(text)
     text_tokens = tokenizer.convert_tokens_to_ids(text_tokens_list)
     # print("text_tokens: ", text_tokens)
@@ -163,7 +163,7 @@ def emilia_en_filter_formatter(root_path="/home/jovyan/work/huangbaixiang/Emilia
     return items
 
 
-class Emilia_indextts_dataset(torch.utils.data.Dataset):
+class Emilia_hotts_dataset(torch.utils.data.Dataset):
     
     def __init__(self, root_path):
         self.items = emilia_en_filter_formatter(root_path)
@@ -200,7 +200,7 @@ class Emilia_indextts_dataset(torch.utils.data.Dataset):
         return len(self.items)
     
 
-class zoeng_indextts_dataset(torch.utils.data.Dataset):
+class zoeng_hotts_dataset(torch.utils.data.Dataset):
     
     def __init__(self, root_path="/home/jovyan/work/huangbaixiang/zoengjyutgaai/raw_data"):
         self.normalizer = TextNormalizer()
@@ -1545,7 +1545,7 @@ if __name__ == "__main__":
 #     ipdb.set_trace()
     
     
-    # dataset = zoeng_indextts_dataset()
+    # dataset = zoeng_hotts_dataset()
     # # dataset = UNAL_yue_dataset()
     # print("Dataset length: ", len(dataset))
 
@@ -1569,7 +1569,7 @@ if __name__ == "__main__":
     # or padding in the collate_fn
         
         
-    # dataset = zoeng_indextts_dataset()
+    # dataset = zoeng_hotts_dataset()
     # print(len(dataset))
     # print(dataset[0]['text'])
     # import ipdb

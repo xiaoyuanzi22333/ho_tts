@@ -1,7 +1,7 @@
 from omegaconf import OmegaConf
 import torch
 import os
-from indextts.gpt.model import UnifiedVoice
+from hotts.gpt.model import UnifiedVoice
 import torch.nn.functional as F
 from torch.distributions import constraints, multivariate_normal
 

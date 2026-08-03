@@ -4,7 +4,7 @@ import traceback
 import re
 from typing import List, Union, overload
 import warnings
-from indextts.utils.common import tokenize_by_CJK_char, de_tokenized_by_CJK_char
+from hotts.utils.common import tokenize_by_CJK_char, de_tokenized_by_CJK_char
 from sentencepiece import SentencePieceProcessor
 
 
@@ -440,7 +440,7 @@ if __name__ == "__main__":
     text_normalizer = TextNormalizer()
 
     cases = [
-        "IndexTTS 正式发布1.0版本了，效果666",
+        "HOTTS 正式发布1.0版本了，效果666",
         "晕XUAN4是一种GAN3觉",
         "我爱你！",
         "I love you!",
