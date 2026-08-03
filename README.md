@@ -28,8 +28,8 @@ python Ray_server.py --num_replicas=5 \
     --server_port=8888 \
 
 
-### or edit the details in start_ray_server.sh
-bash start_ray_server.sh
+### or edit the details in start_ray_serve.sh
+bash start_ray_serve.sh
 ```
 
 #### Configs:
