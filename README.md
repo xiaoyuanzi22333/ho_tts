@@ -20,6 +20,31 @@ pip install -U "ray[serve]"
 sh model_download.sh
 ```
 
+### Inference
+
+Local inference only (no server / API). Defaults to **Cantonese (yue)**.
+
+```bash
+# Cantonese example (default)
+python inference.py
+
+# Custom text / voice
+python inference.py \
+    --text "各位朋友，喺講《三國演義》之前啊，我唸一首詞畀大家聽下吓。" \
+    --voice wavs/Andy_Lau.wav \
+    --output output_yue.wav
+```
+
+| arg | default | notes |
+| --- | ------- | ----- |
+| `--text` | Cantonese sample sentence | text to synthesize |
+| `--voice` | `wavs/Andy_Lau.wav` | reference prompt wav |
+| `--output` | `output.wav` | output path |
+| `--config` | `checkpoints/config_yue.yaml` | model config |
+| `--gpt_ckpt` | `checkpoints/gpt_tuned_yue.pth` | GPT weights |
+| `--model_dir` | `checkpoints` | checkpoint directory |
+| `--lang` | `yue` | `yue` → `infer_yue`; `zh` / `en` → `infer` |
+
 ### Training
 
 Training workflow (`expand_vocab` → `expand_gpt` → train): see [trainer/README.md](trainer/README.md)  

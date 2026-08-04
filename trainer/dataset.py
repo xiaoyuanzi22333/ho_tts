@@ -4,12 +4,9 @@ import random
 import sys
 import os
 import polars as pl
-from io import BytesIO
-from torch.utils.data import Subset
 from glob import glob
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-# print(sys.path)
 
 import time
 import pandas as pd
@@ -17,17 +14,13 @@ import numpy as np
 import torch
 import torch.utils.data.dataset
 import torchaudio
-import librosa
-import torch.nn as nn
 from hotts.utils.feature_extractors import MelSpectrogramFeatures
 from hotts.utils.front import TextNormalizer, TextTokenizer
 
-import ToJyutping
 import re
 from cantonese import g2p, text_normalize
 import pysrt
 from tqdm import tqdm
-from yue_vocab import yue_symbols
 from japanese_processor import g2p as g2p_ja
 from japanese_processor import ja_symbols
 import epitran
@@ -942,7 +935,6 @@ class UNAL_Special_dataset_HOHO(torch.utils.data.Dataset):
             print(f"Error processing {index}: {e}")
             import traceback
             traceback.print_exc()
-            import ipdb; ipdb.set_trace()
         text_tokens = self.tokenize_text(text_data)
         text_tokens = self.tokenizer.convert_tokens_to_ids(text_tokens)
         
@@ -1085,7 +1077,6 @@ class UNAL_Special_dataset_HOHO_V2(torch.utils.data.Dataset):
             print(f"Error processing {index}: {e}")
             import traceback
             traceback.print_exc()
-            import ipdb; ipdb.set_trace()
         text_tokens = self.tokenize_text(text_data)
         text_tokens = self.tokenizer.convert_tokens_to_ids(text_tokens)
         
@@ -1308,7 +1299,6 @@ class UNAL_Malaysia_dataset(torch.utils.data.Dataset):
         use_crop = True,
         seed = 91
     ):
-        from malaya_symbols import malaya_symbols
         self.root_path = root_path
         self.meta_file = meta_file
         self.use_crop = use_crop
@@ -1447,7 +1437,6 @@ if __name__ == "__main__":
 #     )
 #     print("Dataset length: ", len(dataset))
 #     x = dataset[0]
-#     import ipdb; ipdb.set_trace()
 
 
 
@@ -1461,7 +1450,6 @@ if __name__ == "__main__":
 #     )
 #     print("Dataset length: ", len(dataset))
 #     x = dataset[0]
-#     import ipdb; ipdb.set_trace()
 
 
 
@@ -1480,7 +1468,6 @@ if __name__ == "__main__":
 #     print("Dataset length: ", len(dataset))
 #     for idx, item in enumerate(dataset):
 #         print(idx)
-#     import ipdb; ipdb.set_trace()
 
 
 # if __name__ == "__main__":
@@ -1491,7 +1478,6 @@ if __name__ == "__main__":
 #     )
 #     print("Dataset length: ", len(dataset))
 #     x = dataset[0]
-#     import ipdb; ipdb.set_trace()
 
 
 
@@ -1505,13 +1491,11 @@ if __name__ == "__main__":
 #     )
 #     print("Dataset length: ", len(dataset))
 #     x = dataset[0]
-#     import ipdb; ipdb.set_trace()
 #     subdataset = Subset(dataset, range(17949*4, 17949*4+4))
 #     data_loader = torch.utils.data.DataLoader(
 #         dataset, batch_size=4, collate_fn=collate_fn, shuffle=False,
 #     )
 #     for i, batch in tqdm(enumerate(data_loader), total=len(data_loader)):
-#         import ipdb; ipdb.set_trace()        
 
 
 

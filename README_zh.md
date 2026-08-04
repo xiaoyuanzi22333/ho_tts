@@ -20,6 +20,31 @@ pip install -U "ray[serve]"
 sh model_download.sh
 ```
 
+### 推理
+
+本地直接推理（无需部署 / 调用 API）。默认面向**粤语（yue）**。
+
+```bash
+# 粤语示例（默认）
+python inference.py
+
+# 自定义文本 / 音色
+python inference.py \
+    --text "各位朋友，喺講《三國演義》之前啊，我唸一首詞畀大家聽下吓。" \
+    --voice wavs/Andy_Lau.wav \
+    --output output_yue.wav
+```
+
+| 参数 | 默认值 | 说明 |
+| ---- | ------ | ---- |
+| `--text` | 粤语示例句 | 待合成文本 |
+| `--voice` | `wavs/Andy_Lau.wav` | 参考音色 wav |
+| `--output` | `output.wav` | 输出路径 |
+| `--config` | `checkpoints/config_yue.yaml` | 模型配置 |
+| `--gpt_ckpt` | `checkpoints/gpt_tuned_yue.pth` | GPT 权重 |
+| `--model_dir` | `checkpoints` | checkpoint 目录 |
+| `--lang` | `yue` | `yue` 走 `infer_yue`；`zh` / `en` 走 `infer` |
+
 ### 训练
 
 训练流程（扩词表 `expand_vocab` → 扩 GPT `expand_gpt` → 训练）见：[trainer/README_zh.md](trainer/README_zh.md)  

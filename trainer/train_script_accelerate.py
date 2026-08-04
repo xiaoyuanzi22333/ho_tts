@@ -8,7 +8,6 @@ import os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '.')))
 from hotts.utils.checkpoint import load_checkpoint
-import ipdb
 import argparse
 from torch.utils.tensorboard import SummaryWriter
 import logging
@@ -24,7 +23,6 @@ from hotts.infer import HOTTS
 from hotts.utils.front import TextNormalizer, TextTokenizer
 from hotts.vqvae.xtts_dvae import DiscreteVAE, dvae_wav_to_mel
 from hotts.utils.feature_extractors import MelSpectrogramFeatures
-import ToJyutping
 import re
 # from cantonese import g2p, text_normalize
 from tqdm import tqdm

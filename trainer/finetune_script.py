@@ -4,7 +4,6 @@ from hotts.utils.checkpoint import load_checkpoint
 torch.multiprocessing.set_start_method('spawn', force=True)
 import sys
 import os
-import ipdb
 from torch.utils.tensorboard import SummaryWriter
 import logging
 logging.basicConfig(level=logging.WARNING)
@@ -21,7 +20,6 @@ from hotts.infer import HOTTS
 from hotts.utils.front import TextNormalizer, TextTokenizer
 from hotts.vqvae.xtts_dvae import DiscreteVAE, dvae_wav_to_mel
 from hotts.utils.feature_extractors import MelSpectrogramFeatures
-import ToJyutping
 import re
 # from cantonese import g2p, text_normalize
 from tqdm import tqdm
