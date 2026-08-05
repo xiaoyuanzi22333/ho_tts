@@ -60,6 +60,7 @@ setup(
         "cn2an",
         "ToJyutping",
         "epitran",
+        "soundfile",
         "wetext" if platform.system() == "Darwin" else "WeTextProcessing",
     ],
     extras_require={

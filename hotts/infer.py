@@ -31,6 +31,36 @@ import logging
 logging.getLogger("WeTextProcessing").setLevel(logging.WARNING)
 
 
+def load_audio(path: str):
+    """Load audio as (waveform [C, T], sample_rate) via soundfile.
+
+    Newer torchaudio.load()/save() require torchcodec (+ CUDA 13 libs); avoid that path.
+    """
+    import soundfile as sf
+    data, sr = sf.read(path, dtype="float32", always_2d=True)
+    return torch.from_numpy(data.T), int(sr)
+
+
+def save_audio(path: str, wav: torch.Tensor, sample_rate: int):
+    """Save waveform [C, T] or [T] to wav via soundfile."""
+    import soundfile as sf
+    if isinstance(wav, torch.Tensor):
+        wav = wav.detach().cpu()
+        if wav.dtype == torch.int16:
+            wav = wav.float() / 32768.0
+        else:
+            wav = wav.float()
+            max_abs = wav.abs().max()
+            if max_abs > 1.0:
+                wav = wav / max_abs
+        arr = wav.numpy()
+    else:
+        arr = wav
+    if arr.ndim == 2:
+        arr = arr.T  # soundfile wants [T, C]
+    sf.write(path, arr, sample_rate)
+
+
 class HOTTS:
     def __init__(
         self, cfg_path="checkpoints/config.yaml", model_dir="checkpoints", gpt_ckpt="checkpoints/gpt.pth", is_fp16=True, device=None, use_cuda_kernel=None,
@@ -379,7 +409,7 @@ class HOTTS:
         for audio_prompt in audio_prompt_list:  
             # 如果参考音频改变了，才需要重新生成 cond_mel, 提升速度
             if self.cache_cond_mel is None or self.cache_audio_prompt != audio_prompt:
-                audio, sr = torchaudio.load(audio_prompt)
+                audio, sr = load_audio(audio_prompt)
                 audio = torch.mean(audio, dim=0, keepdim=True)
                 if audio.shape[0] > 1:
                     audio = audio[0].unsqueeze(0)
@@ -581,7 +611,7 @@ class HOTTS:
         if output_path:
             # 直接保存音频到指定路径中
             # os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            torchaudio.save(output_path, wav.type(torch.int16), sampling_rate)
+            save_audio(output_path, wav.type(torch.int16), sampling_rate)
             print(">> wav file saved to:", output_path)
             return output_path
         else:
@@ -601,7 +631,7 @@ class HOTTS:
         if isinstance(audio_prompt, str):
             # 如果参考音频改变了，才需要重新生成 cond_mel, 提升速度
             if self.cache_cond_mel is None or self.cache_audio_prompt != audio_prompt:
-                audio, sr = torchaudio.load(audio_prompt)
+                audio, sr = load_audio(audio_prompt)
                 audio = torch.mean(audio, dim=0, keepdim=True)
                 if audio.shape[0] > 1:
                     audio = audio[0].unsqueeze(0)
@@ -759,7 +789,7 @@ class HOTTS:
                 print(">> remove old wav file:", output_path)
             if os.path.dirname(output_path) != "":
                 os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            torchaudio.save(output_path, wav.type(torch.int16), sampling_rate)
+            save_audio(output_path, wav.type(torch.int16), sampling_rate)
             print(">> wav file saved to:", output_path)
 
             return wav.cpu().numpy().astype(np.int16).squeeze(0)
@@ -791,7 +821,7 @@ class HOTTS:
         for audio_prompt in audio_prompt_list:  
             # 如果参考音频改变了，才需要重新生成 cond_mel, 提升速度
             if self.cache_cond_mel is None or self.cache_audio_prompt != audio_prompt:
-                audio, sr = torchaudio.load(audio_prompt)
+                audio, sr = load_audio(audio_prompt)
                 audio = torch.mean(audio, dim=0, keepdim=True)
                 if audio.shape[0] > 1:
                     audio = audio[0].unsqueeze(0)
@@ -982,7 +1012,7 @@ class HOTTS:
         if output_path:
             # 直接保存音频到指定路径中
             # os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            torchaudio.save(output_path, wav.type(torch.int16), sampling_rate)
+            save_audio(output_path, wav.type(torch.int16), sampling_rate)
             print(">> wav file saved to:", output_path)
             return output_path
         else:
@@ -1018,7 +1048,7 @@ class HOTTS:
         # 如果参考音频改变了，才需要重新生成 cond_mel, 提升速度
         if self.cache_cond_mel is None or self.cache_audio_prompt != audio_prompt:
             print("🔄 Processing audio prompt (cache miss)...")
-            audio, sr = torchaudio.load(audio_prompt)
+            audio, sr = load_audio(audio_prompt)
             audio = torch.mean(audio, dim=0, keepdim=True)
             if audio.shape[0] > 1:
                 audio = audio[0].unsqueeze(0)
@@ -1256,7 +1286,7 @@ class HOTTS:
                 print(">> remove old wav file:", output_path)
             if os.path.dirname(output_path) != "":
                 os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            torchaudio.save(output_path, wav.type(torch.int16), sampling_rate)
+            save_audio(output_path, wav.type(torch.int16), sampling_rate)
             print(">> wav file saved to:", output_path)
             return output_path
         else:
@@ -1332,7 +1362,7 @@ class HOTTS:
         for audio_prompt in audio_prompt_list:  
             # 如果参考音频改变了，才需要重新生成 cond_mel, 提升速度
             if self.cache_cond_mel is None or self.cache_audio_prompt != audio_prompt:
-                audio, sr = torchaudio.load(audio_prompt)
+                audio, sr = load_audio(audio_prompt)
                 audio = torch.mean(audio, dim=0, keepdim=True)
                 if audio.shape[0] > 1:
                     audio = audio[0].unsqueeze(0)
@@ -1492,7 +1522,7 @@ class HOTTS:
         for i in range(wav.shape[0]):
             wav_path = f"gen_stream_batch_{i}.wav"
             # import ipdb; ipdb.set_trace()
-            torchaudio.save(wav_path, wav[i,:, :(wav_length[i])].type(torch.int16), sampling_rate)
+            save_audio(wav_path, wav[i,:, :(wav_length[i])].type(torch.int16), sampling_rate)
     
     
     def infer_yue(self, audio_prompt, text, output_path, verbose=False, max_text_tokens_per_sentence=120,lang=None, **generation_kwargs):
@@ -1504,7 +1534,7 @@ class HOTTS:
 
         # 如果参考音频改变了，才需要重新生成 cond_mel, 提升速度
         if self.cache_cond_mel is None or self.cache_audio_prompt != audio_prompt:
-            audio, sr = torchaudio.load(audio_prompt)
+            audio, sr = load_audio(audio_prompt)
             audio = torch.mean(audio, dim=0, keepdim=True)
             if audio.shape[0] > 1:
                 audio = audio[0].unsqueeze(0)
@@ -1655,7 +1685,7 @@ class HOTTS:
                 print(">> remove old wav file:", output_path)
             if os.path.dirname(output_path) != "":
                 os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            torchaudio.save(output_path, wav.type(torch.int16), sampling_rate)
+            save_audio(output_path, wav.type(torch.int16), sampling_rate)
             print(">> wav file saved to:", output_path)
 
             return wav.cpu().numpy().astype(np.int16).squeeze(0)
@@ -1674,7 +1704,7 @@ class HOTTS:
 
         # 如果参考音频改变了，才需要重新生成 cond_mel, 提升速度
         if self.cache_cond_mel is None or self.cache_audio_prompt != audio_prompt:
-            audio, sr = torchaudio.load(audio_prompt)
+            audio, sr = load_audio(audio_prompt)
             audio = torch.mean(audio, dim=0, keepdim=True)
             if audio.shape[0] > 1:
                 audio = audio[0].unsqueeze(0)
@@ -1829,7 +1859,7 @@ class HOTTS:
                 print(">> remove old wav file:", output_path)
             if os.path.dirname(output_path) != "":
                 os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            torchaudio.save(output_path, wav.type(torch.int16), sampling_rate)
+            save_audio(output_path, wav.type(torch.int16), sampling_rate)
             print(">> wav file saved to:", output_path)
 
             return wav.cpu().numpy().astype(np.int16).squeeze(0)
@@ -1864,7 +1894,7 @@ class HOTTS:
         start_time = time.perf_counter()
 
         if self.cache_cond_mel is None or self.cache_audio_prompt != audio_prompt:
-            audio, sr = torchaudio.load(audio_prompt)
+            audio, sr = load_audio(audio_prompt)
             audio = torch.mean(audio, dim=0, keepdim=True)
             if audio.shape[0] > 1:
                 audio = audio[0].unsqueeze(0)
@@ -2001,7 +2031,7 @@ class HOTTS:
                 print(">> remove old wav file:", output_path)
             if os.path.dirname(output_path) != "":
                 os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            torchaudio.save(output_path, wav.type(torch.int16), sampling_rate)
+            save_audio(output_path, wav.type(torch.int16), sampling_rate)
             print(">> wav file saved to:", output_path)
 
             return wav.cpu().numpy().astype(np.int16).squeeze(0)
@@ -2045,7 +2075,7 @@ class HOTTS:
 
         # 如果参考音频改变了，才需要重新生成 cond_mel, 提升速度
         if self.cache_cond_mel is None or self.cache_audio_prompt != audio_prompt:
-            audio, sr = torchaudio.load(audio_prompt)
+            audio, sr = load_audio(audio_prompt)
             audio = torch.mean(audio, dim=0, keepdim=True)
             if audio.shape[0] > 1:
                 audio = audio[0].unsqueeze(0)
@@ -2197,7 +2227,7 @@ class HOTTS:
                 print(">> remove old wav file:", output_path)
             if os.path.dirname(output_path) != "":
                 os.makedirs(os.path.dirname(output_path), exist_ok=True)
-            torchaudio.save(output_path, wav.type(torch.int16), sampling_rate)
+            save_audio(output_path, wav.type(torch.int16), sampling_rate)
             print(">> wav file saved to:", output_path)
 
             return codes, wav

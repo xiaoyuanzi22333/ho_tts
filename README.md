@@ -8,6 +8,8 @@
 conda create -n hotts python=3.10 -y
 conda activate hotts
 conda install -c conda-forge ffmpeg
+# if have promblem use below
+conda install -c conda-forge "ffmpeg" "python=3.10*=*_cpython" --freeze-installed
 
 pip install torch torchvision torchaudio
 pip install -e .
@@ -35,15 +37,19 @@ python inference.py \
     --output output_yue.wav
 ```
 
-| arg | default | notes |
-| --- | ------- | ----- |
-| `--text` | Cantonese sample sentence | text to synthesize |
-| `--voice` | `wavs/Andy_Lau.wav` | reference prompt wav |
-| `--output` | `output.wav` | output path |
-| `--config` | `checkpoints/config_yue.yaml` | model config |
-| `--gpt_ckpt` | `checkpoints/gpt_tuned_yue.pth` | GPT weights |
-| `--model_dir` | `checkpoints` | checkpoint directory |
-| `--lang` | `yue` | `yue` → `infer_yue`; `zh` / `en` → `infer` |
+
+| arg           | default                         | notes                                      |
+| ------------- | ------------------------------- | ------------------------------------------ |
+| `--text`      | Cantonese sample sentence       | text to synthesize                         |
+| `--voice`     | `wavs/Andy_Lau.wav`             | reference prompt wav                       |
+| `--output`    | `output.wav`                    | output path                                |
+| `--config`    | `checkpoints/config_yue.yaml`   | model config                               |
+| `--gpt_ckpt`  | `checkpoints/gpt_tuned_yue.pth` | GPT weights                                |
+| `--model_dir` | `checkpoints`                   | checkpoint directory                       |
+| `--lang`      | `yue`                           | `yue` → `infer_yue`; `zh` / `en` → `infer` |
+
+
+
 
 ### Training
 
@@ -66,21 +72,29 @@ Or edit and run:
 bash start_ray_serve.sh
 ```
 
+
+
 #### Configs
 
-| args | usage | dtype | default |
-| ---- | ----- | ----- | ------- |
-| num_replicas | model replicas for inference on one server | int | 2 |
-| total_num_gpus | total number of GPUs to use on one server | int | 1 |
-| max_batch_size | max batch size for batching on each replica | int | 8 |
-| batch_wait_timeout_s | seconds to wait for batching | float | 0.05 |
-| server_port | service port | int | 8888 |
-| load-zh-normal | enable custom zh/en service | bool | False |
-| load-zh-stream | enable streaming zh/en service | bool | False |
-| load-yue-normal | enable custom yue service | bool | False |
-| load-yue-stream | enable streaming yue service | bool | False |
+
+| args                 | usage                                       | dtype | default |
+| -------------------- | ------------------------------------------- | ----- | ------- |
+| num_replicas         | model replicas for inference on one server  | int   | 2       |
+| total_num_gpus       | total number of GPUs to use on one server   | int   | 1       |
+| max_batch_size       | max batch size for batching on each replica | int   | 8       |
+| batch_wait_timeout_s | seconds to wait for batching                | float | 0.05    |
+| server_port          | service port                                | int   | 8888    |
+| load-zh-normal       | enable custom zh/en service                 | bool  | False   |
+| load-zh-stream       | enable streaming zh/en service              | bool  | False   |
+| load-yue-normal      | enable custom yue service                   | bool  | False   |
+| load-yue-stream      | enable streaming yue service                | bool  | False   |
+
+
+
 
 ### Server access
+
+
 
 ### BaseURL: [http://10.233.120.4:8888](http://10.233.120.4:8888)
 
@@ -108,6 +122,8 @@ python test/use_inference_api.py --server_port=8888 \
 - **text:** input text
 - **user_name:** registered speaker / prompt name under `wavs/`
 
+
+
 #### Concurrent sentence test
 
 ```bash
@@ -115,7 +131,11 @@ python test/run_simultaneous_scripts.py --server_port=8888 \
     --server_addr="localhost"
 ```
 
+
+
 #### Register user voice
+
+
 
 ##### API details
 

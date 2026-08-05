@@ -12,6 +12,9 @@ pypinyin
 cn2an==0.5.22
 ToJyutping
 epitran
+pyopenjtalk
+scipy
+soundfile
 
 # Training
 pandas==2.1.3
