@@ -1,0 +1,13 @@
+# torch/torchaudio 使用当前服务器的 CUDA 版本；codec 依赖沿用 WavTokenizer/requirements.txt。
+accelerate>=1.10,<2
+omegaconf>=2.3,<3
+pypinyin==0.55.0
+cn2an==0.5.23
+proces==0.1.7
+onnxruntime==1.23.2
+numpy
+soundfile
+tensorboard
+tqdm
+huggingface_hub
+requests

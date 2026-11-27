@@ -1,0 +1,10 @@
+{
+  "ae": {
+    "repo": "https://github.com/xiaoyuanzi22333/ae",
+    "commit": "2f070ed96e3a1991dde139c39162642b25c8d5d6"
+  },
+  "qt": {
+    "repo": "https://github.com/xiaoyuanzi22333/Qwen",
+    "commit": "79fee394698684b2776b97d774423707ff39c946"
+  }
+}

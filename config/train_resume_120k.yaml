@@ -1,0 +1,23 @@
+model_config: /mnt/data1/ho/tts/src/agtts_config.yaml
+dataset_mode: cached
+data_manifest: /home/user/.cache/ho_tts/features_sentence_batch_v1
+data_subsets:
+- Premium
+- Basic
+log_dir: logs/tts_resume_100k_120k
+seed: 42
+precision: bf16
+batch_size: 4
+accum_steps: 16
+num_workers: 2
+lr: 0.0003
+weight_decay: 0.01
+warmup_steps: 1000
+grad_clip: 1.0
+max_steps: 120000
+max_epochs: 500
+eval_steps: 1000
+save_steps: 1000
+val_batches: 20
+eval_max_tokens: 1000
+lr_schedule_steps: 100000
