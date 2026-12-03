@@ -29,6 +29,14 @@ def main():
     parser.add_argument("--resume", help="checkpoint 目录内的 training_state 目录")
     args = parser.parse_args()
     cfg = OmegaConf.load(args.config)
+    model_type = cfg.get("model_type", "traditional")
+    if model_type == "hybrid":
+        from src.hybrid_model import HybridTTSModel, HybridTTSConfig
+        model_cls, config_cls = HybridTTSModel, HybridTTSConfig
+    elif model_type == "traditional":
+        model_cls, config_cls = AGTTSModel, AGTTSConfig
+    else:
+        raise ValueError(f"未知 model_type：{model_type}")
     # 相对路径从项目根目录解析；绝对路径和 ~/ 保持原位。
     for key in ("model_config", "data_manifest", "log_dir"):
         path = Path(str(cfg[key])).expanduser()
@@ -51,7 +59,7 @@ def main():
         raise ValueError(f"未知 dataset_mode：{mode}")
     if cfg.num_workers != 0 and not cached:
         raise ValueError("在线 codec 提取要求 num_workers=0")
-    model_cfg = load_config(cfg.model_config, AGTTSConfig)
+    model_cfg = load_config(cfg.model_config, config_cls)
     subsets = tuple(cfg.data_subsets) if "data_subsets" in cfg else ("Premium", "Basic")
     train_data = dataset_cls(cfg.data_manifest, "train", device=accelerator.device,
                             max_length=model_cfg.pos_config.max_len, subsets=subsets)
@@ -65,7 +73,7 @@ def main():
             raise ValueError("续训的数据清单、前处理或 tokenizer 与 checkpoint 不一致")
         if OmegaConf.to_container(OmegaConf.structured(model_cfg)) != saved["config"]:
             raise ValueError("续训模型配置与 checkpoint 不一致")
-    model = AGTTSModel(config=model_cfg)
+    model = model_cls(config=model_cfg)
     kwargs = dict(batch_size=cfg.batch_size, collate_fn=collate_fn, num_workers=cfg.num_workers,
                   pin_memory=cached, persistent_workers=cached and cfg.num_workers > 0)
     train_loader = DataLoader(train_data, shuffle=True, **kwargs)

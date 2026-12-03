@@ -39,7 +39,12 @@ def main():
             raise ValueError(f"{name} 与训练时不一致")
     tokenizer = PinyinTokenizer.from_state_dict(state["tokenizer"])
     text_ids = [tokenizer.bos] + tokenizer.encode(args.text) + [tokenizer.eos]
-    model = AGTTSModel(config=config_from_dict(state["config"])).to(args.device).eval()
+    model_cls, parse_config = AGTTSModel, config_from_dict
+    # 混合 checkpoint 保存 sparse，按配置恢复同一主干。
+    if "sparse" in state["config"]:
+        from src.hybrid_model import HybridTTSModel, config_from_dict as hybrid_config
+        model_cls, parse_config = HybridTTSModel, hybrid_config
+    model = model_cls(config=parse_config(state["config"])).to(args.device).eval()
     model.load_state_dict(state["model"])
     speaker = SpeakerEncoder(args.speaker_model).encode(args.reference)
     with torch.autocast("cuda", dtype=torch.bfloat16, enabled=str(args.device).startswith("cuda")):
