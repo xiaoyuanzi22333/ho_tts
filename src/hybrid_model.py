@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 import torch.nn as nn
+from torch.nn.functional import scaled_dot_product_attention
 from omegaconf import OmegaConf
 
 from .base_model import AGTTSConfig, AGTTSModel, ROOT, load_config
@@ -29,6 +30,10 @@ class HybridTTSModel(AGTTSModel):
             else LinearTransformer(cfg.transformer_config)
             for i in range(cfg.num_layers)
         )
+        # 仅切换 FA 算子，参数和 checkpoint 结构保持一致。
+        for block in self.blocks:
+            if isinstance(block, TraditionalTransformer):
+                block.attention.attn_func = scaled_dot_product_attention
         # 继承 model_forward：FA 使用 RoPE/因果 mask，GDN 自身按因果递推。
         # 当前 generate 重算整个前缀，每次 GDN forward 会重置状态，避免跨句串音。
 

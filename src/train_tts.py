@@ -76,7 +76,9 @@ def main():
     model = model_cls(config=model_cfg)
     kwargs = dict(batch_size=cfg.batch_size, collate_fn=collate_fn, num_workers=cfg.num_workers,
                   pin_memory=cached, persistent_workers=cached and cfg.num_workers > 0)
-    train_loader = DataLoader(train_data, shuffle=True, **kwargs)
+    if cfg.num_workers > 0:
+        kwargs["prefetch_factor"] = cfg.get("prefetch_factor", 2)
+    train_loader = DataLoader(train_data, shuffle=cfg.get("shuffle", True), **kwargs)
     val_loader = DataLoader(val_data, shuffle=False, **kwargs)
     decay, no_decay = [], []
     for name, param in model.named_parameters():
