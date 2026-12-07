@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 import torch
-import torchaudio
+import soundfile as sf
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -55,7 +55,7 @@ def main():
     wav = AudioCodec(args.device).decode(codes)
     path = Path(args.out)
     path.parent.mkdir(parents=True, exist_ok=True)
-    torchaudio.save(str(path), wav, 24000)
+    sf.write(str(path), wav.detach().cpu().T.numpy(), 24000, subtype="PCM_16")
     torch.save({"text": args.text, "codes": codes, "ended": ended}, path.with_suffix(".tokens.pt"))
     print(f"tokens={len(codes)}, duration={wav.size(-1)/24000:.2f}s, EOS={ended}, saved={path}")
     if not ended:

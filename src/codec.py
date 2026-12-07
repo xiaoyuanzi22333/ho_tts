@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import soundfile as sf
 import onnxruntime as ort
 import torch
 import torchaudio
@@ -28,7 +29,9 @@ def file_hash(path):
     return value.hexdigest()
 
 def load_audio(path, sample_rate):
-    wav, sr = torchaudio.load(str(path))
+    # SoundFile 不依赖 TorchCodec/CUDA 动态库，输出仍为 [channels, samples]。
+    samples, sr = sf.read(str(path), dtype="float32", always_2d=True)
+    wav = torch.from_numpy(samples.T.copy())
     wav = wav.mean(0, keepdim=True)
     if sr != sample_rate:
         wav = torchaudio.functional.resample(wav, sr, sample_rate)
