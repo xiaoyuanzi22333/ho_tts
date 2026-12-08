@@ -1,0 +1,16 @@
+vocab_size: 1607
+codec_size: 4096
+embedding_dim: 1024
+num_layers: 28
+num_checkpoints: 1
+pos_config:
+  dim: 128
+  base: 10000
+  max_len: 2048
+transformer_config:
+  input_dim: 1024
+  hidden_dim: 3072
+  attention_config:
+    in_dim: 1024
+    head_num: 16
+    head_dim: 128

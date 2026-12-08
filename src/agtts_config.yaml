@@ -1,0 +1,19 @@
+# 新结构从零训练，不能直接加载旧的单 head checkpoint。
+vocab_size: 1  # 训练时由数据集的 tokenizer 自动填写。
+codec_size: 4096
+speaker_dim: 192
+embedding_dim: 512
+num_layers: 12
+num_checkpoints: 1
+text_loss_weight: 0.01
+pos_config:
+  dim: 64
+  base: 10000
+  max_len: 2048
+transformer_config:
+  input_dim: 512
+  hidden_dim: 1536
+  attention_config:
+    in_dim: 512
+    head_num: 8
+    head_dim: 64

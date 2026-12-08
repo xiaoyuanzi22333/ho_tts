@@ -1,0 +1,22 @@
+# RTX 4090：batch 4 最大序列实测约 15.9 GiB；有效 batch 保持 128。
+model_config: src/agtts_config.yaml
+data_manifest: /mnt/nas/servers2/ho/TTS/WenetSpeech4TTS
+data_subsets:
+- Premium
+- Basic
+log_dir: logs/tts_online
+seed: 42
+precision: bf16
+batch_size: 4
+accum_steps: 32
+num_workers: 0
+lr: 0.0003
+weight_decay: 0.01
+warmup_steps: 1000
+grad_clip: 1.0
+max_steps: 100000
+max_epochs: 500
+eval_steps: 1000
+save_steps: 1000
+val_batches: 20
+eval_max_tokens: 1000

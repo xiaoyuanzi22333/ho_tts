@@ -1,0 +1,19 @@
+vocab_size: 1
+codec_size: 4096
+speaker_dim: 192
+embedding_dim: 512
+num_layers: 12
+num_checkpoints: 2
+text_loss_weight: 0.01
+pos_config:
+  dim: 64
+  base: 10000
+  max_len: 2048
+transformer_config:
+  input_dim: 512
+  hidden_dim: 1536
+  attention_config:
+    in_dim: 512
+    head_num: 8
+    head_dim: 64
+sparse: 2

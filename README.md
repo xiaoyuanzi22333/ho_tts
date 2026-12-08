@@ -173,3 +173,7 @@ Successful returns:
 ```
 
 More API docs: [API_REFERENCE.md](API_REFERENCE.md)
+
+## Autoregressive TTS training and hybrid GDN backbone
+
+The WenetSpeech4TTS training project is documented in [README_TTS.md](README_TTS.md) and [HYBRID_TRAINING.md](HYBRID_TRAINING.md). It supports the original attention backbone and a GDN/attention hybrid, speaker conditioning, and cached inference.

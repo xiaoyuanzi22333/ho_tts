@@ -27,3 +27,30 @@ special_sound*
 audio_codes*
 minnan_output
 *.wav
+
+# AR TTS training artifacts
+logs/
+ckpt*/
+checkpoints/
+data/
+.deps/
+.vscode/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.npz
+*.npy
+*.wav
+*.mp3
+*.flac
+*.log
+*.tfevents*
+experiments/**/labels.txt
+experiments/**/smoke/
+
+# Generated files and local credentials
+__pycache__/
+*.py[cod]
+.env
+.env.*

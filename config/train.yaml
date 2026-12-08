@@ -1,0 +1,22 @@
+model_config: src/agtts_config.yaml
+# 本地 WenetSpeech4TTS。Premium / Basic 与 HF split train.Premium、train.Basic 相同，只含各自 tar 包。
+data_manifest: /mnt/nas/servers2/ho/TTS/WenetSpeech4TTS
+data_subsets:
+  - Premium
+  - Basic
+log_dir: logs/tts_online
+seed: 42
+precision: bf16
+batch_size: 4
+accum_steps: 16
+num_workers: 0
+lr: 0.0003
+weight_decay: 0.01
+warmup_steps: 1000
+grad_clip: 1.0
+max_steps: 100000
+max_epochs: 500
+eval_steps: 1000
+save_steps: 1000
+val_batches: 20
+eval_max_tokens: 1000
