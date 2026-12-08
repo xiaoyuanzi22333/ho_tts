@@ -49,23 +49,42 @@ class AGTTSModel(nn.Module):
         self.pre_norm = nn.RMSNorm(cfg.embedding_dim)
         self.text_head = nn.Linear(cfg.embedding_dim, cfg.vocab_size, bias=False)
         self.wav_head = nn.Linear(cfg.embedding_dim, cfg.codec_size + 1, bias=False)
+        self._cache_length = 0
+    
+    def reset_cache(self):
+        self._cache_length = 0
+        for block in self.blocks:
+            block.attention.reset_cache()
 
-    def model_forward(self, input_ids, speaker_embedding):
-        if input_ids.size(1) > self.config.pos_config.max_len:
-            raise ValueError("拼接序列超过 pos_config.max_len")
+    def model_forward(
+        self, input_ids, speaker_embedding,
+        *,
+        use_cache: bool = False
+    ):
         x = self.embedding(input_ids)
-        speaker = self.speaker_projection(F.normalize(speaker_embedding, dim=-1))
-        # 第 0 位 ID 只是占位，真正输入的是连续 speaker condition。
-        x = torch.cat([speaker[:, None], x[:, 1:]], dim=1)
+        
+        if not use_cache or self._cache_length == 0:
+            # 完整前向/缓存 prefill 都从新序列开始，不依赖某一层的缓存类型。
+            self.reset_cache()
+            # speaker condition 只在序列开头注入，decode 使用缓存中的条件。
+            speaker = self.speaker_projection(F.normalize(speaker_embedding, dim=-1))
+            # 第 0 位 ID 只是占位，真正输入的是连续 speaker condition。
+            x = torch.cat([speaker[:, None], x[:, 1:]], dim=1)
+
         length = input_ids.size(1)
         mask = torch.ones(length, length, dtype=torch.bool, device=x.device).tril()
-        mask = mask[None, None] & (input_ids != self.pad_id)[:, None, None, :]
+        if not use_cache: # 训练模式，考虑batch size
+            mask = mask[None, None] & (input_ids != self.pad_id)[:, None, None, :]
+        else:
+            mask = mask & (input_ids != self.pad_id)[:, :]
         n_ckpt = self.config.num_checkpoints
         for i, layer in enumerate(self.blocks):
             if self.training and n_ckpt > 1 and i % n_ckpt != 0:
-                x = checkpoint(lambda h, layer=layer: layer(h, self.pos_emb, mask), x, use_reentrant=False)
+                x = checkpoint(lambda h, layer=layer: layer(h, self.pos_emb, mask, use_cache=use_cache), x, use_reentrant=False)
             else:
-                x = layer(x, self.pos_emb, mask)
+                x = layer(x, self.pos_emb, mask, use_cache=use_cache)
+        if use_cache:
+            self._cache_length += input_ids.size(1)
         return self.pre_norm(x)
 
     def make_batch(self, text_input_ids, audio_input_ids):
@@ -138,6 +157,45 @@ class AGTTSModel(nn.Module):
                 break
             codes.append(token)
             ids = torch.cat([ids, ids.new_tensor([[token + self.audio_offset]])], dim=1)
+        return codes, ended
+    
+
+    @torch.inference_mode()
+    def stream_generate(self, text_ids, speaker_embedding, max_new_tokens=1500,
+                 temperature=0.8, top_k=25, top_p=0.8):
+        device = self.embedding.weight.device
+        ids = torch.tensor([[0] + list(text_ids) + [self.audio_offset + self.audio_bos]], device=device)
+        speaker_embedding = speaker_embedding.to(device).reshape(1, -1)
+        codes, ended = [], False
+        if ids.size(1) >= self.config.pos_config.max_len:
+            raise ValueError("文本前缀超过最大长度")
+        # 每次生成前重置 cache
+        self.reset_cache()
+        for generate_idx in range(min(max_new_tokens, self.config.pos_config.max_len - ids.size(1))):
+            transformer_output = self.model_forward(ids, speaker_embedding, use_cache=True)
+            transformer_output = transformer_output[:, -1]  # 这里取最后一个token做prediction
+
+            logits = self.wav_head(transformer_output).float()[0]
+            if temperature > 0:
+                logits = logits / temperature
+                if top_k > 0:
+                    logits[logits < logits.topk(min(top_k, len(logits))).values[-1]] = -torch.inf
+                if top_p < 1:
+                    values, order = logits.sort(descending=True)
+                    remove = values.softmax(-1).cumsum(-1) > top_p
+                    remove[1:] = remove[:-1].clone()
+                    remove[0] = False
+                    logits[order[remove]] = -torch.inf
+                token = torch.multinomial(logits.softmax(-1), 1).item()
+            else:
+                token = logits.argmax().item()
+            if token == self.audio_eos:
+                ended = True
+                break
+            codes.append(token)
+            ids = ids.new_tensor([[token + self.audio_offset]])
+            if generate_idx > self.config.pos_config.max_len:
+                break
         return codes, ended
 
 

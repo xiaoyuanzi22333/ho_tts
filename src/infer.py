@@ -48,7 +48,7 @@ def main():
     model.load_state_dict(state["model"])
     speaker = SpeakerEncoder(args.speaker_model).encode(args.reference)
     with torch.autocast("cuda", dtype=torch.bfloat16, enabled=str(args.device).startswith("cuda")):
-        codes, ended = model.generate(text_ids, speaker, args.max_new_tokens,
+        codes, ended = model.stream_generate(text_ids, speaker, args.max_new_tokens,
                                       args.temperature, args.top_k, args.top_p)
     if not codes:
         raise RuntimeError("第一步就生成 EOS，没有音频；检查训练效果")
