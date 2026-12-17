@@ -11,7 +11,7 @@ loss 为 `audio_CE + 0.01 * text_CE`；标签在 make_batch 内已右移，不�
 
 ## 环境和迁移
 
-从项目根目录执行命令。当前服务器使用 `/home/user/miniconda3/envs/ho/bin/python`，运行前可执行 `conda activate ho`。
+从项目根目录执行命令。当前服务器使用 `/home/lastbasket/miniconda3/envs/ho/bin/python`，运行前可执行 `conda activate ho`。
 新增依赖安装在 `.deps`，未修改共享 Python 环境；新服务器可以直接安装 requirements_tts.txt。
 另外需要匹配的 torch/torchaudio、WavTokenizer 的依赖，以及相邻的 `../qt/src`。
 保留软链 `src_qt -> ../qt/src`（也可将 qt 的 src 复制到 src_qt）。代码不再硬编码 ren7 的绝对路径。

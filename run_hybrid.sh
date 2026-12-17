@@ -3,7 +3,7 @@ set -euo pipefail
 export TZ=Asia/Hong_Kong
 export CUDA_VISIBLE_DEVICES=1,2
 cd /mnt/data2_hdd/ho/tts
-PY=/home/ren7/miniconda3/envs/hotts/bin/python
+PY=/mnt/data2_hdd/keke/envs/ho/bin/python
 export PYTHONPATH="$PWD/.deps${PYTHONPATH:+:$PYTHONPATH}"
 # 启动前确认两张指定显卡没有其他计算进程。
 $PY - <<'PY'
