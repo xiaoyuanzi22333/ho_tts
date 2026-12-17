@@ -1,4 +1,12 @@
-# torch/torchaudio 使用当前服务器的 CUDA 版本；codec 依赖沿用 WavTokenizer/requirements.txt。
+# 本机驱动 575（nvidia-smi CUDA 12.9）。CUDA 13 需要驱动 >=580，不能用 cu130。
+# torchaudio 官方停在 2.11；与之匹配的是 torch 2.11.0 + torchvision 0.26.0（cu128）。
+# 必须从 cu128 索引安装，PyPI 上的 torch 2.11 默认是 CUDA 13.0：
+#   pip install torch==2.11.0 torchvision==0.26.0 torchaudio==2.11.0 \
+#     --index-url https://download.pytorch.org/whl/cu128 --extra-index-url https://pypi.org/simple
+torch==2.11.0
+torchvision==0.26.0
+torchaudio==2.11.0
+# codec 依赖沿用 WavTokenizer/requirements.txt。
 accelerate>=1.10,<2
 omegaconf>=2.3,<3
 pypinyin==0.55.0

@@ -1,5 +1,3 @@
-from pathlib import Path
-ROOT = Path(__file__).resolve().parents[1]
 from encoder.utils import convert_audio
 import torchaudio
 import torch
@@ -8,9 +6,9 @@ from decoder.pretrained import WavTokenizer
 
 device=torch.device('cpu')
 
-config_path = str(ROOT / "ckpt_codec/wavtokenizer_smalldata_frame75_3s_nq1_code4096_dim512_kmeans200_attn.yaml")
-model_path = str(ROOT / "ckpt_codec/WavTokenizer_small_320_24k_4096.ckpt")
-audio_path = str(ROOT / "wav/Donald_Trump.wav")
+config_path = "/mnt/data2_hdd/ho/tts/ckpt_codec/wavtokenizer_smalldata_frame75_3s_nq1_code4096_dim512_kmeans200_attn.yaml"
+model_path = "/mnt/data2_hdd/ho/tts/ckpt_codec/WavTokenizer_small_320_24k_4096.ckpt"
+audio_path = "/mnt/data2_hdd/ho/tts/wav/Donald_Trump.wav"
 
 wavtokenizer = WavTokenizer.from_pretrained0802(config_path, model_path)
 wavtokenizer = wavtokenizer.to(device)
@@ -25,5 +23,5 @@ rec_features = wavtokenizer.codes_to_features(discrete_code)
 audio_out = wavtokenizer.decode(rec_features, bandwidth_id=bandwidth_id) 
 
 
-audio_outpath = str(ROOT / "wav/Donald_Trump_codec.wav")
+audio_outpath = "/mnt/data2_hdd/ho/tts/wav/Donald_Trump_codec.wav"
 torchaudio.save(audio_outpath, audio_out, sample_rate=24000, encoding='PCM_S', bits_per_sample=16)
