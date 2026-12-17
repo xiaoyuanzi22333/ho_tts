@@ -1,0 +1,15 @@
+vocab_size: 1025
+embedding_dim: 512
+num_layers: 14
+num_checkpoints: 1
+pos_config:
+  dim: 128
+  base: 1000000
+  max_len: 2048
+transformer_config:
+  input_dim: 512
+  hidden_dim: 1536
+  attention_config:
+    in_dim: 512
+    head_num: 8
+    head_dim: 128

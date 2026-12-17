@@ -1,0 +1,9 @@
+batch_size: 4
+lr_rate: 5.0e-4
+warmup_steps: 1000
+max_grad_norm: 1.0
+max_steps: 40000
+log_per_steps: 100
+warmup_start_factor: 0.01
+log_dir: ho_logs
+data_dir: data/fineweb-edu-10BT/sample/10BT

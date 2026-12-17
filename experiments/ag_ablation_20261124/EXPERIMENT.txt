@@ -1,0 +1,32 @@
+ren8 AG TTS boundary/text-loss ablation, started 2026-11-24.
+GPU0 baseline: original shared separator, audio loss only.
+GPU1 text: original sequence plus 0.01 * text loss.
+GPU2 tokens: separate TEXT_BOS/TEXT_EOS/AUDIO_BOS/AUDIO_EOS, audio loss only.
+GPU3 both: separate boundaries plus 0.01 * text loss.
+
+All runs: old 12x512 AG backbone, manual 1607-phoneme frontend, no speaker, no dropout.
+All initialized parameter tensors are identical (including reserved but inactive rows/heads).
+Initialization SHA256: 5421896a53004d922e03595f622855f65ed25395d54cb2a04c868178e2739574.
+Old optimizer recipe: Adam 5e-4, StepLR gamma 0.1 after each 50 completed epochs, no clipping, fixed sample order.
+Effective batch 64 (2 microbatches of 32), BF16; 9815 train / 185 validation; 154 optimizer updates per epoch.
+Shared current FP32 codec cache and shared held-out split; not a bit-exact rerun of the historical online TF32 training.
+12,000 optimizer updates (~77.9 epochs); full validation every500, preserved weights and fixed free-generation probes every1000.
+No first-audio-token reweighting in any arm. Report its CE/accuracy separately from mean audio CE.
+All arms keep the original audio head size4098 and EOS output class4097; input embedding boundaries are the experimental factor.
+Baseline/text have no text BOS/EOS: only next existing phoneme is supervised for text loss.
+Tokens/both use TEXT_BOS to predict the first phoneme and the final phoneme to predict TEXT_EOS when text loss is enabled.
+
+Initial checks passed: legacy baseline forward identity, shared initialization, alignment, no future leakage, expected text-head gradients.
+Worst 32-sample batch backward: 22.56GB allocated peak, max length662. CPU generation/codec WAV export also passed.
+
+Attach: tmux attach -t ho
+Windows: ag-baseline, ag-text, ag-tokens, ag-both.
+Logs/checkpoints/generation: /mnt/data1/ho/tts/logs/ag_ablation_20261124/{variant}/
+metrics.jsonl and tensorboard/ include audio/text/first-token loss and accuracy.
+model_001000.pt ... preserved; last.pt includes optimizer/scheduler/RNG for resume.
+Resume inside experiment folder with the same GPU mapping:
+CUDA_VISIBLE_DEVICES=0 /home/user/miniconda3/envs/ho/bin/python -u train.py --variant baseline --steps 12000 --micro-batch 32 --resume
+
+One seed gives an initial factorial comparison. If differences are marginal, repeat seeds before attributing causality.
+If only both improves, an interaction is possible: neither factor alone need suffice.
+If both fails, that alone does not establish speaker conditioning as the cause, since the current model also differs in frontend and optimization.

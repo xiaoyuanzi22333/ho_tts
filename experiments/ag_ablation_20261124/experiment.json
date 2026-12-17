@@ -1,0 +1,27 @@
+{
+  "gpu_arms": {
+    "0": "baseline",
+    "1": "text",
+    "2": "tokens",
+    "3": "both"
+  },
+  "steps": 12000,
+  "checkpoint_every": 1000,
+  "evaluation_every": 500,
+  "global_batch": 64,
+  "micro_batch": 32,
+  "data_split": {
+    "train": 9815,
+    "val": 185
+  },
+  "speaker": false,
+  "text_weight": 0.01,
+  "old_manual_phonemes": true,
+  "notes": [
+    "All four arms have identical initialized parameters; inactive special rows and text head are reserved in baseline.",
+    "Core token IDs and audio head size remain identical across all arms.",
+    "Audio EOS output remains legacy class 4097 in every arm; only input boundary embeddings vary.",
+    "All arms use the same existing FP32 codec cache, rather than historical online/TF32 extraction.",
+    "This tests the two factors in the old recipe; it does not isolate all differences from the current model."
+  ]
+}

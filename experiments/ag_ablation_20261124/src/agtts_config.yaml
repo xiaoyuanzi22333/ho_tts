@@ -1,0 +1,20 @@
+# BZNSYP single-speaker baseline: ~45.93M parameters, codec frozen.
+# Audio IDs: 0..4095 = codec codes, 4096 = BOS, 4097 = EOS.
+# Dataset/collator must insert BOS/EOS; padding labels must be ignored.
+# Existing Qwen3_06BConfig schema needs a codec_size field before loading.
+vocab_size: 1607
+embedding_dim: 512
+num_layers: 12
+num_checkpoints: 1
+pos_config:
+  dim: 64
+  base: 10000
+  # Total text + audio input length, including special tokens.
+  max_len: 2048
+transformer_config:
+  input_dim: 512
+  hidden_dim: 1536
+  attention_config:
+    in_dim: 512
+    head_num: 8
+    head_dim: 64

@@ -174,6 +174,7 @@ class AGTTSModel(nn.Module):
         for generate_idx in range(min(max_new_tokens, self.config.pos_config.max_len - ids.size(1))):
             transformer_output = self.model_forward(ids, speaker_embedding, use_cache=True)
             transformer_output = transformer_output[:, -1]  # 这里取最后一个token做prediction
+
             logits = self.wav_head(transformer_output).float()[0]
             if temperature > 0:
                 logits = logits / temperature

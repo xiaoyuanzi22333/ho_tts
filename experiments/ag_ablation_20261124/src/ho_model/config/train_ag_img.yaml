@@ -1,0 +1,11 @@
+batch_size: 16
+lr_rate: 5.0e-4
+max_grad_norm: 1.0
+epochs: 300
+save_ckpt_epoch: 10
+log_dir: logs/ho_logs_ag_img_post_norm
+data_dir: ae/data/thumbnails128x128
+vqvae_ckpt: ae/ckpt/vqvae.pt
+vqvae_out_ch: 64
+vqvae_num_codes: 1024
+num_workers: 4
