@@ -2,8 +2,16 @@
 set -euo pipefail
 export TZ=Asia/Hong_Kong
 export CUDA_VISIBLE_DEVICES=1,2
-cd /mnt/data2_hdd/ho/tts
-PY=/mnt/data2_hdd/keke/envs/ho/bin/python
+cd "$(dirname "$0")"
+if [ -n "${PYTHON:-}" ]; then
+    PY="$PYTHON"
+elif [ -x "${HOME}/miniconda3/envs/ho/bin/python" ]; then
+    PY="${HOME}/miniconda3/envs/ho/bin/python"
+elif [ -x /mnt/data2_hdd/keke/envs/ho/bin/python ]; then
+    PY=/mnt/data2_hdd/keke/envs/ho/bin/python
+else
+    PY=python
+fi
 export PYTHONPATH="$PWD/.deps${PYTHONPATH:+:$PYTHONPATH}"
 # 启动前确认两张指定显卡没有其他计算进程。
 $PY - <<'PY'

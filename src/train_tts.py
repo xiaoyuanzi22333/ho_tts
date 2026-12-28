@@ -33,6 +33,9 @@ def main():
     if model_type == "hybrid":
         from src.hybrid_model import HybridTTSModel, HybridTTSConfig
         model_cls, config_cls = HybridTTSModel, HybridTTSConfig
+    elif model_type == "loop":
+        from src.loop_model import LoopTTSModel, LoopTTSConfig
+        model_cls, config_cls = LoopTTSModel, LoopTTSConfig
     elif model_type == "traditional":
         model_cls, config_cls = AGTTSModel, AGTTSConfig
     else:

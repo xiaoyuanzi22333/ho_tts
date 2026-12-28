@@ -2,26 +2,21 @@ from dataclasses import dataclass
 from pathlib import Path
 import sys
 
-
-
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.nn.utils.rnn import pad_sequence
-from torch.utils.checkpoint import checkpoint
 from omegaconf import OmegaConf
 
 try:
     ROOT = Path(__file__).resolve().parent.parent
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
-    from src.ho_model.layers.transformer import TraditionalTransformer
+    from src.ho_model.model.qwen3_06b import Qwen3_06B
     from src.ho_model.utils.config import Qwen3_06BConfig, load_config
-    from src.ho_model.utils.pos import RoPE_V1 as RoPE
 except ImportError:
-    from src_qt.ho_model.layers.transformer import TraditionalTransformer
+    from src_qt.ho_model.model.qwen3_06b import Qwen3_06B
     from src_qt.ho_model.utils.config import Qwen3_06BConfig, load_config
-    from src_qt.ho_model.utils.pos import RoPE_V1 as RoPE
 
 
 @dataclass
@@ -31,30 +26,23 @@ class AGTTSConfig(Qwen3_06BConfig):
     text_loss_weight: float = 0.01
 
 
-class AGTTSModel(nn.Module):
-    def __init__(self, config_path=ROOT / "src/agtts_config.yaml", config=None):
-        super().__init__()
-        self.config = config or load_config(config_path, AGTTSConfig)
-        cfg = self.config
+class TTSAPI:
+    """TTS 的 speaker、双 head、组 batch 和生成流程。主干由 src_qt 模型提供。"""
+
+    def _init_tts(self, cfg):
         self.audio_offset = cfg.vocab_size
         self.audio_eos, self.audio_bos, self.audio_pad = [cfg.codec_size + i for i in range(3)]
         self.pad_id = self.audio_offset + self.audio_pad
         # 输入共用一张 embedding，输出 head 使用各自的局部 ID。
         self.embedding = nn.Embedding(self.pad_id + 1, cfg.embedding_dim, padding_idx=self.pad_id)
         self.speaker_projection = nn.Linear(cfg.speaker_dim, cfg.embedding_dim)
-        self.pos_emb = RoPE(cfg.pos_config)
-        self.blocks = nn.ModuleList(
-            TraditionalTransformer(cfg.transformer_config) for _ in range(cfg.num_layers)
-        )
-        self.pre_norm = nn.RMSNorm(cfg.embedding_dim)
         self.text_head = nn.Linear(cfg.embedding_dim, cfg.vocab_size, bias=False)
         self.wav_head = nn.Linear(cfg.embedding_dim, cfg.codec_size + 1, bias=False)
         self._cache_length = 0
-    
+
     def reset_cache(self):
         self._cache_length = 0
-        for block in self.blocks:
-            block.attention.reset_cache()
+        self._reset_attn_cache()
 
     def model_forward(
         self, input_ids, speaker_embedding,
@@ -62,7 +50,7 @@ class AGTTSModel(nn.Module):
         use_cache: bool = False
     ):
         x = self.embedding(input_ids)
-        
+
         if not use_cache or self._cache_length == 0:
             # 完整前向/缓存 prefill 都从新序列开始，不依赖某一层的缓存类型。
             self.reset_cache()
@@ -73,16 +61,11 @@ class AGTTSModel(nn.Module):
 
         length = input_ids.size(1)
         mask = torch.ones(length, length, dtype=torch.bool, device=x.device).tril()
-        if not use_cache: # 训练模式，考虑batch size
+        if not use_cache:  # 训练模式，考虑batch size
             mask = mask[None, None] & (input_ids != self.pad_id)[:, None, None, :]
         else:
             mask = mask & (input_ids != self.pad_id)[:, :]
-        n_ckpt = self.config.num_checkpoints
-        for i, layer in enumerate(self.blocks):
-            if self.training and n_ckpt > 1 and i % n_ckpt != 0:
-                x = checkpoint(lambda h, layer=layer: layer(h, self.pos_emb, mask, use_cache=use_cache), x, use_reentrant=False)
-            else:
-                x = layer(x, self.pos_emb, mask, use_cache=use_cache)
+        x = self.run_hidden(x, mask, use_cache=use_cache)
         if use_cache:
             self._cache_length += input_ids.size(1)
         return self.pre_norm(x)
@@ -158,7 +141,6 @@ class AGTTSModel(nn.Module):
             codes.append(token)
             ids = torch.cat([ids, ids.new_tensor([[token + self.audio_offset]])], dim=1)
         return codes, ended
-    
 
     @torch.inference_mode()
     def stream_generate(self, text_ids, speaker_embedding, max_new_tokens=1500,
@@ -196,6 +178,13 @@ class AGTTSModel(nn.Module):
             if generate_idx > self.config.pos_config.max_len:
                 break
         return codes, ended
+
+
+class AGTTSModel(TTSAPI, Qwen3_06B):
+    def __init__(self, config_path=ROOT / "src/agtts_config.yaml", config=None):
+        cfg = config if config is not None else load_config(config_path, AGTTSConfig)
+        Qwen3_06B.__init__(self, config=cfg, build_lm=False)
+        self._init_tts(cfg)
 
 
 def config_from_dict(data):

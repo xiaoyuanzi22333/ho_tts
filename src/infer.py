@@ -40,8 +40,11 @@ def main():
     tokenizer = PinyinTokenizer.from_state_dict(state["tokenizer"])
     text_ids = [tokenizer.bos] + tokenizer.encode(args.text) + [tokenizer.eos]
     model_cls, parse_config = AGTTSModel, config_from_dict
-    # 混合 checkpoint 保存 sparse，按配置恢复同一主干。
-    if "sparse" in state["config"]:
+    # loop / 混合 checkpoint 分别保存 loop_cycle、sparse，按配置恢复同一主干。
+    if "loop_cycle" in state["config"]:
+        from src.loop_model import LoopTTSModel, config_from_dict as loop_config
+        model_cls, parse_config = LoopTTSModel, loop_config
+    elif "sparse" in state["config"]:
         from src.hybrid_model import HybridTTSModel, config_from_dict as hybrid_config
         model_cls, parse_config = HybridTTSModel, hybrid_config
     model = model_cls(config=parse_config(state["config"])).to(args.device).eval()
